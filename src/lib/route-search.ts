@@ -51,6 +51,35 @@ export type ExploreLocation =
   | { to: '/app/$app'; params: { app: string }; search: HomeSearch }
   | { to: '/tag/$tag'; params: { tag: string }; search: HomeSearch }
 
+function searchString(search: HomeSearch): string {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(search)) {
+    if (value !== undefined && value !== '') params.set(key, value)
+  }
+  const query = params.toString()
+  return query ? `?${query}` : ''
+}
+
+/** Hash-history href (without `#`) for the canonical Explore route of a set of filters. */
+export function exploreHash(filters: HomeSearch): string {
+  const loc = exploreLocation(filters)
+  const search = searchString(loc.search)
+  switch (loc.to) {
+    case '/':
+      return `/${search}`
+    case '/search':
+      return `/search${search}`
+    case '/featured':
+      return `/featured${search}`
+    case '/kind/$kind':
+      return `/kind/${encodeURIComponent(loc.params.kind)}${search}`
+    case '/app/$app':
+      return `/app/${encodeURIComponent(loc.params.app)}${search}`
+    case '/tag/$tag':
+      return `/tag/${encodeURIComponent(loc.params.tag)}${search}`
+  }
+}
+
 function compact(search: HomeSearch): HomeSearch {
   return Object.fromEntries(
     Object.entries(search).filter(([, v]) => v !== undefined && v !== ''),

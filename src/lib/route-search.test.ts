@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { exploreLocation, parseExplorePath } from './route-search'
+import { exploreHash, exploreLocation, parseExplorePath } from './route-search'
 
 describe('exploreLocation', () => {
   test('no filters is /', () => {
@@ -28,6 +28,16 @@ describe('exploreLocation', () => {
       to: '/search',
       search: { kind: 'room', tags: 'music,chat' },
     })
+  })
+})
+
+describe('exploreHash', () => {
+  test('builds canonical hash routes with query', () => {
+    expect(exploreHash({ tags: 'game' })).toBe('/tag/game')
+    expect(exploreHash({ tags: 'game', sort: 'newest' })).toBe('/tag/game?sort=newest')
+    expect(exploreHash({ q: 'snake', tags: 'game' })).toBe('/tag/game?q=snake')
+    expect(exploreHash({ kind: 'site' })).toBe('/kind/site')
+    expect(exploreHash({})).toBe('/')
   })
 })
 
