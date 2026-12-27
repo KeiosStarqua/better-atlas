@@ -2,6 +2,8 @@ import { useMemo } from 'react'
 import { Link, useRouterState } from '@tanstack/react-router'
 import {
   AppWindow,
+  ArrowUpRight,
+  Shuffle,
   Bookmark,
   Check,
   Compass,
@@ -24,7 +26,8 @@ import { useAtlas, usePreferences } from '#/lib/store'
 import { useUrlSearchParams } from './SearchBox'
 import { useExploreNav } from './useExploreNav'
 import { KindIcon, StatusDot, TagPill } from './ui'
-
+// FreeHop: a separate Freenet website that sends users to a random site.
+const FREEHOP_HREF = '/v1/contract/web/A3DVuAFRn9jmG9rR6JEDQjM7TwQMHt2btZXmbHXNbrp1/'
 
 export function Sidebar({
   mobileOpen,
@@ -183,6 +186,20 @@ export function Sidebar({
               )
             })}
           </nav>
+
+          <a
+            href={FREEHOP_HREF}
+            onClick={onClose}
+            title="Jump to a random Freenet website"
+            className="mt-3 flex items-center gap-2.5 rounded-[3px] border border-accent bg-accent-soft px-2.5 py-2 text-ink no-underline transition hover:border-ink-mid"
+          >
+            <Shuffle className="h-4 w-4 shrink-0 text-accent-deep" aria-hidden />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block text-[13px] font-semibold">FreeHop</span>
+              <span className="block text-[11px] text-ink-mid">Take me to a random site</span>
+            </span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-mid" aria-hidden />
+          </a>
 
           <div className="mt-5 border-t border-rule-soft pt-4">
             <div className="mb-1.5 flex items-center justify-between px-1">
