@@ -1,6 +1,6 @@
 # Better Atlas
 
-A new frontend **contract** for the [Atlas](https://github.com/freenet/atlas) discovery index on Freenet: live, searchable, filterable, and packaged as a static web-container archive. Built with **TanStack Start** (React, SPA mode) and **Tailwind CSS v4**, no backend and no tracking.
+A new frontend **contract** for the [Atlas](https://github.com/freenet/atlas) discovery index on Freenet: live, searchable, filterable, and packaged as a static web-container archive. Built with **TanStack Start** (React, SPA mode) and **Tailwind CSS v4**, no backend, no accounts, and no personal tracking.
 
 Live on the local Freenet node after publishing:
 
@@ -15,6 +15,7 @@ Live on the local Freenet node after publishing:
 - **Sorting & views:** best match, featured first, newest/oldest added, recently verified, title A–Z; grid and list layouts; load-more paging.
 - **Safe search:** on by default, persisted in `localStorage`; matches only the exact `general` landing and fails closed on unknown future classifications, while unclassified legacy entries remain visible (same semantics as the official Atlas UI).
 - **Entry detail page:** full description, clickable tags, Open link (resolves Freenet contracts and root-signed app-registry resources such as River rooms and Delta sites), safety/classification details, locator inspector with copyable ids, record metadata, `ext` metadata, plain-language “Why am I seeing this?”, raw JSON, related entries, share link, and bookmark.
+- **Open counts:** an optional shared click-counter contract (`BNXqkM1utkomRyyDmBC2e8HsgYic1CZWFW3TADxWwyyn`, source in `contracts/clicks/`) stores anonymous click events so cards and detail pages can show how many times entries were opened. The sidebar toggle turns the whole feature off: counts are hidden and no click is sent. Counts are a rough popularity signal, not verified analytics.
 - **Saved entries, collections, about:** localStorage bookmarks with their own page; Collections page grouping by kind/host app/tag; About page with live connection diagnostics, pointer/root keys, search syntax and shortcuts.
 - **UI/UX:** warm paper/ink design with light/dark themes (system-aware, persisted, no flash), responsive sidebar + mobile drawer, keyboard shortcuts (`/` or `Ctrl/⌘ K` to focus search, `Esc` to clear/leave), loading skeletons, empty and error states with retry, accessible labels and focus styles, reduced-motion support.
 - **Freenet sandbox resilience:** relative asset paths in the SPA shell (served under `/v1/contract/web/<id>/`), hash-based routing (no server rewrites needed), an explicit empty auth-token string for `freenet-stdlib` so it never touches `document.cookie` inside Freenet's opaque-origin sandboxed iframe, and `data-freenet-no-intercept` on every internal TanStack `<Link>` so the gateway's anchor-click shim doesn't mistake opaque-origin SPA links for cross-origin links (it would swallow clicks / open tabs instead of letting the router navigate).
@@ -24,7 +25,8 @@ Live on the local Freenet node after publishing:
 - **TanStack Start** `1.170.3` with its Vite plugin in SPA mode (`spa.enabled` in `vite.config.ts`) and **hash history** (`src/router.tsx`) so the static output works from a Freenet web container at any base path.
 - **TanStack Router** file routes: `src/routes/index.tsx`, `entry.$id.tsx`, `saved.tsx`, `collections.tsx`, `about.tsx`.
 - **Tailwind CSS v4** via `@tailwindcss/vite`, with CSS-variable theme tokens in `src/styles.css`; local variable fonts via `@fontsource-variable/*` (no external font CDN needed on Freenet).
-- **Data layer** (`src/lib/`): `freenet.ts` (WebSocket client, pointer resolution, reconnection, live updates), `atlas.ts` (types, CBOR decode, id derivation, locator resolution, safe-search rule), `search.ts` (query parser, filters, ranking, facets), `store.tsx` (atlas + preference contexts), `format.ts`, `route-search.ts`.
+- **Data layer** (`src/lib/`): `freenet.ts` (WebSocket client, pointer resolution, reconnection, live updates, click-counter connection), `clicks.ts` (click contract id + event codec), `atlas.ts` (types, CBOR decode, id derivation, locator resolution, safe-search rule), `search.ts` (query parser, filters, ranking, facets), `store.tsx` (atlas + preference + clicks contexts), `format.ts`, `route-search.ts`.
+- **Click counter contract** (`contracts/clicks/`): Rust/WASM Freenet contract whose state is a bounded set of `(8-byte event id, subject id)` records; merging is a commutative/idempotent set union capped at 50,000 events (largest event ids pruned first). Permissionless updates are accepted by design — anyone can add events, so counts are spoofable.
 - **CBOR decoding** uses `cbor-x`; key derivation uses `@noble/hashes` BLAKE3 and `bs58`; the Freenet WebSocket framing uses `@freenetorg/freenet-stdlib`.
 - **Build finalization** (`scripts/finalize-build.mjs`): rewrites absolute `/./assets/...` preloads in the generated SPA shell to relative `./assets/...`, writes `index.html`, copies the static site to `dist/webapp/`, and creates `dist/webapp.tar.xz`.
 
@@ -38,7 +40,7 @@ npm run dev         # http://localhost:3000, connects to ws://127.0.0.1:7509
 VITE_NODE=127.0.0.1:7510 npm run dev   # alternate local node
 
 npm run typecheck   # tsc --noEmit
-npm test            # bun test src/lib (13 unit tests: search, filters, identity, decoding)
+npm test            # bun test src/lib (17 unit tests: search, filters, identity, decoding, clicks)
 npm run build       # vite build + finalize -> dist/webapp/ + dist/webapp.tar.xz
 ```
 
@@ -62,9 +64,27 @@ npm run deploy   # = npm run build && fdev website update --key better-atlas dis
 
 If you want to publish through the generic River/Atlas web-container contract instead (the format with CBOR metadata + owner signature), `dist/webapp` and `dist/webapp.tar.xz` are exactly the static site archive expected by `atlasctl webapp-sign` / `webapp-put` or River's `web-container-tool`. Copy `dist/webapp.tar.xz` as `webapp.tar.xz` for those flows.
 
+### Click-counter contract
+
+The click counter is content-addressed (key = hash of WASM + empty params); no owner key is needed, but changing its code changes the contract id. `src/lib/clicks.ts` pins the current id, `BNXqkM1utkomRyyDmBC2e8HsgYic1CZWFW3TADxWwyyn`.
+
+```bash
+# Build (this machine's justrust toolchain needed the rustup stable rustc for the wasm target)
+cd contracts/clicks
+JUSTRUST_TOOLCHAIN=system RUSTC="$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc" \
+  /nix/store/qbij52iqp907k5skhw3vln1s5pwb42fz-justrust-0.1.119/bin/justrust build --release --target wasm32-unknown-unknown
+
+# Publish with empty initial state; prints the new contract id
+: > /tmp/empty-state.bin
+fdev publish --code target/wasm32-unknown-unknown/release/better_atlas_clicks.wasm contract --state /tmp/empty-state.bin
+```
+
+Update `CLICK_CONTRACT_ID` in `src/lib/clicks.ts` (and the README key) if republishing, then rebuild/deploy the site.
+
 ## Limits / notes
 
-- The Atlas index contract is read-only for this frontend and single-writer: only the curator's authorized keys can publish entries. Reviews, ratings, comments, self-submission and cross-device sync are not part of this contract; they would need a separate contract. Bookmarks, theme and safe-search preferences are local to this device only.
+- The Atlas index contract is read-only for this frontend and single-writer: only the curator's authorized keys can publish entries. Reviews, ratings, comments, self-submission and cross-device sync are not part of this contract; they would need a separate contract. Bookmarks, theme, safe-search and click-count preferences are local to this device only.
+- Open counts come from a separate permissionless Freenet contract: they count Open clicks from Better Atlas users, not unique people or actual site visits, and anyone can inflate them. State is capped at 50,000 events; past the cap new events only replace larger ids, so counts are approximate. Turning the sidebar "Open counts" toggle off hides counts and stops sending events.
 - The index is one CBOR document fetched whole; current state is ~155 KB / 299 records (203 live, 96 tombstones). Contract limits are 20,000 records / 50 MiB state, which is fine for now but a future much larger index would need a server-side search layer.
 - Search/filtering runs entirely in the browser.
 - `dist/` artifacts (including `dist/webapp.tar.xz`) are gitignored; rebuild with `npm run build`.

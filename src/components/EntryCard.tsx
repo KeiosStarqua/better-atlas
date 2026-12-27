@@ -14,7 +14,7 @@ import {
 } from '#/lib/atlas'
 import { formatDate, relativeTime, snippetFor } from '#/lib/format'
 import { highlightSegments } from '#/lib/search'
-import { usePreferences } from '#/lib/store'
+import { useClicks, usePreferences } from '#/lib/store'
 import {
   AdultBadge,
   CoverPlate,
@@ -76,6 +76,7 @@ export function OpenLink({
   className?: string
 }) {
   const href = resolveLocator(entry.locator, apps)
+  const { counts, recordClick } = useClicks()
   if (!href) {
     return (
       <span
@@ -87,17 +88,31 @@ export function OpenLink({
     )
   }
   const external = isExternalLocator(entry.locator)
+  const count = counts?.get(entry.subject_id)
   return (
-    <a
-      href={href}
-      target={external ? '_blank' : '_self'}
-      rel={external ? 'noopener noreferrer' : undefined}
-      onClick={(e) => e.stopPropagation()}
-      className={`inline-flex items-center gap-1 rounded-[5px] border border-rule bg-card px-2.5 py-1 text-xs font-medium text-ink transition hover:border-ink-mid hover:bg-paper-2 ${className}`}
-    >
-      Open
-      <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-    </a>
+    <span className="inline-flex items-center gap-1.5">
+      <a
+        href={href}
+        target={external ? '_blank' : '_self'}
+        rel={external ? 'noopener noreferrer' : undefined}
+        onClick={(e) => {
+          e.stopPropagation()
+          recordClick(entry.subject_id)
+        }}
+        className={`inline-flex items-center gap-1 rounded-[5px] border border-rule bg-card px-2.5 py-1 text-xs font-medium text-ink transition hover:border-ink-mid hover:bg-paper-2 ${className}`}
+      >
+        Open
+        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+      </a>
+      {count !== undefined ? (
+        <span
+          className="whitespace-nowrap font-mono text-[10px] text-ink-faint"
+          title="Times opened from Better Atlas"
+        >
+          {count} {count === 1 ? 'open' : 'opens'}
+        </span>
+      ) : null}
+    </span>
   )
 }
 

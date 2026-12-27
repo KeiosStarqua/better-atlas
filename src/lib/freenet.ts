@@ -1,11 +1,21 @@
 import {
   ContractKey,
+  DeltaUpdate,
   DisconnectRequest,
   FreenetWsApi,
   GetRequest,
+  UpdateData,
+  UpdateDataType,
+  UpdateRequest,
   type ResponseHandler,
   type UpdateNotification,
 } from '@freenetorg/freenet-stdlib'
+import {
+  CLICK_CONTRACT_ID,
+  decodeClickCounts,
+  encodeClickDelta,
+  newClickEventId,
+} from './clicks'
 import {
   ATLAS_FALLBACK_INDEX_ID,
   ATLAS_POINTER_KEY,
@@ -64,7 +74,7 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
   })
 }
 
-function wsUrl(): URL {
+export function freenetWsUrl(): URL {
   const envNode = import.meta.env.VITE_NODE as string | undefined
   if (import.meta.env.DEV) {
     return new URL(`ws://${envNode ?? '127.0.0.1:7509'}/v1/contract/command`)
@@ -73,7 +83,7 @@ function wsUrl(): URL {
   return new URL(`${proto}//${window.location.host}/v1/contract/command`)
 }
 
-function authToken(): string {
+export function freenetAuthToken(): string {
   const injected = (window as unknown as { __FREENET_AUTH_TOKEN__?: unknown })
     .__FREENET_AUTH_TOKEN__
   // Always pass a string: leaving this undefined makes freenet-stdlib read
@@ -238,7 +248,7 @@ export function connectAtlas(callbacks: AtlasCallbacks): { close: () => void; re
       },
     }
     try {
-      api = new FreenetWsApi(wsUrl(), handler, authToken())
+      api = new FreenetWsApi(freenetWsUrl(), handler, freenetAuthToken())
     } catch (error) {
       setStatus('error', error instanceof Error ? error.message : String(error))
       scheduleReconnect()
@@ -262,6 +272,150 @@ export function connectAtlas(callbacks: AtlasCallbacks): { close: () => void; re
     refresh() {
       setStatus('loading')
       void fetchIndex()
+    },
+  }
+}
+
+/**
+ * Subscribe to the shared click counter contract and record opens. Updates
+ * are queued until the contract key is known/reconnected, then sent one at a
+ * time; each click carries its own random event id so retries are idempotent.
+ */
+export function connectClicks(callbacks: {
+  onCounts: (counts: Map<string, number>) => void
+}): { close: () => void; record: (subjectId: string) => void } {
+  let disposed = false
+  let api: FreenetWsApi | null = null
+  let key: ContractKey | null = null
+  let attempts = 0
+  let reconnectTimer: ReturnType<typeof setTimeout> | null = null
+  let refreshTimer: ReturnType<typeof setTimeout> | null = null
+  const pending: Array<string> = []
+  let fetching = false
+  let flushing = false
+  let fetchSeq = 0
+
+  const scheduleFetch = (delay: number) => {
+    if (disposed) return
+    if (refreshTimer) clearTimeout(refreshTimer)
+    refreshTimer = setTimeout(() => {
+      refreshTimer = null
+      void fetchClicks()
+    }, delay)
+  }
+
+  const scheduleReconnect = () => {
+    if (disposed || reconnectTimer) return
+    const delay = Math.min(15000, 1500 * 2 ** attempts)
+    attempts++
+    reconnectTimer = setTimeout(() => {
+      reconnectTimer = null
+      connect()
+    }, delay)
+  }
+
+  async function flushPending() {
+    if (disposed || !api || !key || flushing) return
+    flushing = true
+    try {
+      while (!disposed && api && key && pending.length > 0) {
+        const subjectId = pending[0]
+        const delta = encodeClickDelta(subjectId, newClickEventId())
+        const update = new UpdateData(UpdateDataType.DeltaUpdate, new DeltaUpdate(Array.from(delta)))
+        try {
+          await api.update(new UpdateRequest(key, update))
+          pending.shift()
+        } catch (error) {
+          console.warn('Click counter update failed:', error)
+          scheduleFetch(4000)
+          break
+        }
+      }
+    } finally {
+      flushing = false
+    }
+  }
+
+  async function fetchClicks() {
+    if (disposed || !api || fetching) return
+    fetching = true
+    const seq = ++fetchSeq
+    try {
+      const res = await withTimeout(
+        api.get(new GetRequest(key ?? ContractKey.fromInstanceId(CLICK_CONTRACT_ID), false, true)),
+        15000,
+        'Click counter request',
+      )
+      if (disposed || seq !== fetchSeq) return
+      if (res.key) key = res.key
+      callbacks.onCounts(decodeClickCounts(Uint8Array.from(res.state)))
+      void flushPending()
+    } catch {
+      if (!disposed && seq === fetchSeq) scheduleFetch(4000)
+    } finally {
+      fetching = false
+    }
+  }
+
+  function connect() {
+    if (disposed) return
+    const handler: ResponseHandler = {
+      onContractPut() {},
+      onContractGet() {},
+      onContractUpdate() {},
+      onContractUpdateNotification(notification: UpdateNotification) {
+        if (disposed) return
+        try {
+          const notified = notification.key?.encode?.()
+          if (notified && notified === CLICK_CONTRACT_ID) scheduleFetch(350)
+        } catch {
+          // Ignore notifications for unrelated contracts.
+        }
+      },
+      onContractNotFound() {
+        if (!disposed) scheduleFetch(4000)
+      },
+      onDelegateResponse() {},
+      onErr(err) {
+        if (!disposed) console.warn('Freenet host error:', err.cause)
+      },
+      onOpen() {
+        if (disposed) return
+        attempts = 0
+        void fetchClicks()
+      },
+      onClose() {
+        if (disposed) return
+        api = null
+        key = null
+        scheduleReconnect()
+      },
+    }
+    try {
+      api = new FreenetWsApi(freenetWsUrl(), handler, freenetAuthToken())
+    } catch {
+      scheduleReconnect()
+    }
+  }
+
+  connect()
+
+  return {
+    close() {
+      disposed = true
+      if (reconnectTimer) clearTimeout(reconnectTimer)
+      if (refreshTimer) clearTimeout(refreshTimer)
+      try {
+        void api?.disconnect(new DisconnectRequest()).catch(() => {})
+      } catch {
+        // Closing an already-closed socket is harmless.
+      }
+      api = null
+    },
+    record(subjectId: string) {
+      if (disposed) return
+      pending.push(subjectId)
+      void flushPending()
     },
   }
 }

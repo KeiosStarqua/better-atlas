@@ -7,6 +7,7 @@ import {
   Compass,
   Info,
   Layers,
+  MousePointerClick,
   RefreshCw,
   Shield,
   Star,
@@ -32,7 +33,7 @@ export function Sidebar({
   onClose: () => void
 }) {
   const { snapshot, status, statusDetail, meta, refreshing, refresh } = useAtlas()
-  const { safeSearch, setSafeSearch, saved } = usePreferences()
+  const { safeSearch, setSafeSearch, clickCounts, setClickCounts, saved } = usePreferences()
   const navigate = useNavigate()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const params = useUrlSearchParams()
@@ -269,6 +270,13 @@ export function Sidebar({
                 icon={<Shield className="h-3.5 w-3.5" aria-hidden />}
               />
               <ToggleRow
+                label="Open counts"
+                title="Show how many times entries were opened, and share your opens anonymously"
+                active={clickCounts}
+                onChange={() => setClickCounts(!clickCounts)}
+                icon={<MousePointerClick className="h-3.5 w-3.5" aria-hidden />}
+              />
+              <ToggleRow
                 label="Featured only"
                 active={onHome && search.featured === '1'}
                 onChange={() => toggleFlag('featured')}
@@ -375,11 +383,13 @@ export function Sidebar({
 
 function ToggleRow({
   label,
+  title,
   active,
   onChange,
   icon,
 }: {
   label: string
+  title?: string
   active: boolean
   onChange: () => void
   icon: React.ReactNode
@@ -390,6 +400,7 @@ function ToggleRow({
       onClick={onChange}
       role="switch"
       aria-checked={active}
+      title={title}
       className={`flex w-full cursor-pointer items-center gap-2 rounded-[3px] px-2.5 py-1 text-left text-[12.5px] transition ${
         active ? 'bg-card text-ink' : 'text-ink-mid hover:bg-card/60 hover:text-ink'
       }`}

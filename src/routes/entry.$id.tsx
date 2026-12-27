@@ -45,7 +45,7 @@ import {
   truncateMiddle,
 } from '#/lib/format'
 import { relatedEntries } from '#/lib/search'
-import { useAtlas, usePreferences } from '#/lib/store'
+import { useAtlas, useClicks, usePreferences } from '#/lib/store'
 
 export const Route = createFileRoute('/entry/$id')({
   component: EntryDetail,
@@ -56,6 +56,7 @@ function EntryDetail() {
   const router = useRouter()
   const { snapshot, status } = useAtlas()
   const { safeSearch, saved, toggleSaved } = usePreferences()
+  const { counts, recordClick } = useClicks()
   const entries = snapshot?.entries ?? []
   const apps = snapshot?.apps ?? {}
   const entry = entries.find((e) => e.subject_id === id)
@@ -117,6 +118,7 @@ function EntryDetail() {
   const appName = appSlug ? (apps[appSlug]?.name ?? appSlug) : undefined
   const href = resolveLocator(entry.locator, apps)
   const external = isExternalLocator(entry.locator)
+  const openCount = counts?.get(entry.subject_id)
   const isSaved = saved.has(entry.subject_id)
   const shareUrl = typeof window !== 'undefined' ? window.location.href : ''
 
@@ -208,15 +210,26 @@ function EntryDetail() {
 
               <div className="mt-5 flex flex-wrap items-center gap-2 border-t border-rule-soft pt-5">
                 {href ? (
-                  <a
-                    href={href}
-                    target={external ? '_blank' : '_self'}
-                    rel={external ? 'noopener noreferrer' : undefined}
-                    className="inline-flex items-center gap-1.5 rounded-[4px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline transition hover:bg-accent-deep"
-                  >
-                    Open {external ? 'website' : 'on Freenet'}
-                    <ArrowUpRight className="h-4 w-4" aria-hidden />
-                  </a>
+                  <>
+                    <a
+                      href={href}
+                      target={external ? '_blank' : '_self'}
+                      rel={external ? 'noopener noreferrer' : undefined}
+                      onClick={() => recordClick(entry.subject_id)}
+                      className="inline-flex items-center gap-1.5 rounded-[4px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline transition hover:bg-accent-deep"
+                    >
+                      Open {external ? 'website' : 'on Freenet'}
+                      <ArrowUpRight className="h-4 w-4" aria-hidden />
+                    </a>
+                    {openCount !== undefined ? (
+                      <span
+                        className="font-mono text-[11px] text-ink-faint"
+                        title="Times opened from Better Atlas"
+                      >
+                        {openCount} {openCount === 1 ? 'open' : 'opens'}
+                      </span>
+                    ) : null}
+                  </>
                 ) : (
                   <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-dashed border-rule px-4 py-2 text-sm text-ink-faint">
                     Unavailable — app not in registry

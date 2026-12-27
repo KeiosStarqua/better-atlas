@@ -18,6 +18,7 @@ import {
   ATLAS_POINTER_KEY,
   ATLAS_ROOT_VK,
 } from '#/lib/atlas'
+import { CLICK_CONTRACT_ID } from '#/lib/clicks'
 import { formatBytes, formatDateTime, relativeTime } from '#/lib/format'
 import { SORT_OPTIONS } from '#/lib/search'
 import { useAtlas } from '#/lib/store'
@@ -81,7 +82,7 @@ function AboutPage() {
               <Feature
                 icon={<Bookmark className="h-4 w-4" aria-hidden />}
                 title="Saved locally"
-                text="Bookmark entries and pick a light or dark theme. Preferences stay in localStorage on this device — there is no account and no telemetry."
+                text="Bookmark entries and pick a light or dark theme. Preferences stay in localStorage on this device — there is no account and no personal analytics. Anonymous open counts can be turned off in the sidebar."
               />
             </div>
           </section>
@@ -112,6 +113,11 @@ function AboutPage() {
                 <code className="font-mono text-[11px]">/v1/contract/web/&lt;id&gt;/…</code>, app
                 resources (e.g. River rooms, Delta sites) resolve through the root-signed app
                 registry, and external links open in a new tab.
+              </li>
+              <li>
+                If “Open counts” is on (the default), clicking Open appends one anonymous click
+                event to the shared click-counter contract; counts are read from that contract and
+                update live. Turn the toggle off in the sidebar to hide counts and send nothing.
               </li>
             </ol>
           </section>
@@ -238,6 +244,7 @@ function AboutPage() {
               <KeyRow label="Pointer contract" value={ATLAS_POINTER_KEY} />
               <KeyRow label="Atlas root verifying key" value={ATLAS_ROOT_VK} />
               <KeyRow label="Fallback index id" value={ATLAS_FALLBACK_INDEX_ID} />
+              <KeyRow label="Open-count contract" value={CLICK_CONTRACT_ID} />
             </div>
             <p className="mt-3 text-[10.5px] leading-relaxed text-ink-faint">
               The Atlas index contract re-keys on any change to its shared types or contract code.
@@ -276,7 +283,7 @@ function AboutPage() {
       </div>
       <div className="mt-6 flex flex-wrap items-center gap-2 text-[11px] text-ink-faint">
         <StatusDot tone="faint" />
-        <span>Better Atlas · local-first frontend · no analytics · safe search {`on by default`}</span>
+        <span>Better Atlas · local-first frontend · anonymous open counts · safe search {`on by default`}</span>
       </div>
     </div>
   )

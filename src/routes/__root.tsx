@@ -1,6 +1,6 @@
 import { HeadContent, Link, Outlet, ScriptOnce, Scripts, createRootRoute } from '@tanstack/react-router'
 import { Shell } from '#/components/Shell'
-import { AtlasProvider, PreferencesProvider } from '#/lib/store'
+import { AtlasProvider, ClicksProvider, PreferencesProvider } from '#/lib/store'
 import appCss from '../styles.css?url'
 
 const THEME_INIT = `(function(){try{var t=localStorage.getItem('better-atlas.theme');if(t!=='light'&&t!=='dark'){t=window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'}document.documentElement.setAttribute('data-theme',t)}catch(e){document.documentElement.setAttribute('data-theme','light')}})();`
@@ -50,9 +50,11 @@ function RootComponent() {
   return (
     <PreferencesProvider>
       <AtlasProvider>
-        <Shell>
-          <Outlet />
-        </Shell>
+        <ClicksProvider>
+          <Shell>
+            <Outlet />
+          </Shell>
+        </ClicksProvider>
       </AtlasProvider>
     </PreferencesProvider>
   )

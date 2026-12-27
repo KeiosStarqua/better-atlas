@@ -11,6 +11,7 @@ import {
 import type { AtlasSnapshot } from './atlas'
 import {
   connectAtlas,
+  connectClicks,
   type AtlasMeta,
   type AtlasStatus,
 } from './freenet'
@@ -18,6 +19,7 @@ import {
 const STORAGE_THEME = 'better-atlas.theme'
 const STORAGE_SAFE = 'better-atlas.safe-search'
 const STORAGE_SAVED = 'better-atlas.saved'
+const STORAGE_CLICK_COUNTS = 'better-atlas.click-counts'
 
 type Theme = 'light' | 'dark'
 
@@ -108,6 +110,9 @@ interface PreferencesContextValue {
   toggleTheme: () => void
   safeSearch: boolean
   setSafeSearch: (on: boolean) => void
+  clickCounts: boolean
+  setClickCounts: (on: boolean) => void
+  prefsReady: boolean
   saved: Set<string>
   toggleSaved: (id: string) => void
   clearSaved: () => void
@@ -121,6 +126,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [theme, setTheme] = useState<Theme>('light')
   const [prefsReady, setPrefsReady] = useState(false)
   const [safeSearch, setSafeSearchState] = useState(true)
+  const [clickCounts, setClickCountsState] = useState(true)
   const [saved, setSaved] = useState<Set<string>>(new Set())
 
   useEffect(() => {
@@ -136,6 +142,7 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
             : 'light'
     setTheme(resolved)
     setSafeSearchState(readStorage(STORAGE_SAFE) !== 'off')
+    setClickCountsState(readStorage(STORAGE_CLICK_COUNTS) !== 'off')
     const raw = readStorage(STORAGE_SAVED)
     if (raw) {
       try {
@@ -165,6 +172,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     writeStorage(STORAGE_SAFE, on ? 'on' : 'off')
   }, [])
 
+  const setClickCounts = useCallback((on: boolean) => {
+    setClickCountsState(on)
+    writeStorage(STORAGE_CLICK_COUNTS, on ? 'on' : 'off')
+  }, [])
+
   const toggleSaved = useCallback((id: string) => {
     setSaved((prev) => {
       const next = new Set(prev)
@@ -183,8 +195,30 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const value = useMemo<PreferencesContextValue>(
-    () => ({ theme, toggleTheme, safeSearch, setSafeSearch, saved, toggleSaved, clearSaved }),
-    [theme, toggleTheme, safeSearch, setSafeSearch, saved, toggleSaved, clearSaved],
+    () => ({
+      theme,
+      toggleTheme,
+      safeSearch,
+      setSafeSearch,
+      clickCounts,
+      setClickCounts,
+      prefsReady,
+      saved,
+      toggleSaved,
+      clearSaved,
+    }),
+    [
+      theme,
+      toggleTheme,
+      safeSearch,
+      setSafeSearch,
+      clickCounts,
+      setClickCounts,
+      prefsReady,
+      saved,
+      toggleSaved,
+      clearSaved,
+    ],
   )
 
   return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>
@@ -193,5 +227,60 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
 export function usePreferences(): PreferencesContextValue {
   const ctx = useContext(PreferencesContext)
   if (!ctx) throw new Error('usePreferences must be used inside PreferencesProvider')
+  return ctx
+}
+
+interface ClicksContextValue {
+  counts: Map<string, number> | null
+  recordClick: (subjectId: string) => void
+}
+
+const ClicksContext = createContext<ClicksContextValue | null>(null)
+
+export function ClicksProvider({ children }: { children: ReactNode }) {
+  const { clickCounts, prefsReady } = usePreferences()
+  const [counts, setCounts] = useState<Map<string, number> | null>(null)
+  const connRef = useRef<{ close: () => void; record: (subjectId: string) => void } | null>(null)
+
+  useEffect(() => {
+    if (!prefsReady) return
+    if (!clickCounts) {
+      setCounts(null)
+      return
+    }
+    const conn = connectClicks({
+      onCounts(next) {
+        setCounts(next)
+      },
+    })
+    connRef.current = conn
+    return () => {
+      conn.close()
+      connRef.current = null
+    }
+  }, [clickCounts, prefsReady])
+
+  const recordClick = useCallback(
+    (subjectId: string) => {
+      if (!prefsReady || !clickCounts) return
+      setCounts((prev) => {
+        if (!prev) return prev
+        const next = new Map(prev)
+        next.set(subjectId, (next.get(subjectId) ?? 0) + 1)
+        return next
+      })
+      connRef.current?.record(subjectId)
+    },
+    [clickCounts, prefsReady],
+  )
+
+  const value = useMemo<ClicksContextValue>(() => ({ counts, recordClick }), [counts, recordClick])
+
+  return <ClicksContext.Provider value={value}>{children}</ClicksContext.Provider>
+}
+
+export function useClicks(): ClicksContextValue {
+  const ctx = useContext(ClicksContext)
+  if (!ctx) throw new Error('useClicks must be used inside ClicksProvider')
   return ctx
 }

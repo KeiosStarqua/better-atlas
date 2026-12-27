@@ -15,3 +15,22 @@
   before updating the frontend contract so new previews and UI ship together; update this note with its key.
 - Deploying is part of "done": commit the feature, then deploy (or deploy then commit), and include the
   deployment result in the summary.
+
+## Open counts (Keios, 2026-12-27)
+
+- Per-entry open counts use a separate permissionless Freenet contract, source in `contracts/clicks/`:
+  key `BNXqkM1utkomRyyDmBC2e8HsgYic1CZWFW3TADxWwyyn` (empty params, content-addressed — editing the
+  contract code changes the key, so republish and update `CLICK_CONTRACT_ID` in `src/lib/clicks.ts`).
+- State is a bounded set of `[event_id: 8][subject_len: u16 BE][subject utf-8]` records (max 50,000);
+  `8`-byte random event ids keep retries idempotent; merge is union + prune-largest-id. Summary is the
+  sorted event ids; counts are derived in the client by `decodeClickCounts` (`src/lib/clicks.ts`).
+- Frontend: `connectClicks` in `src/lib/freenet.ts` (separate WS connection, GET+SUBSCRIBE, UPDATE
+  deltas, queued until key known) and `ClicksProvider`/`useClicks` in `src/lib/store.tsx`.
+- Sidebar "Open counts" toggle (`clickCounts` pref, `localStorage` key `better-atlas.click-counts`,
+  default on) controls the whole feature: off = no click contract connection, counts hidden, no
+  updates sent. Treat counts as spoofable popularity, not analytics.
+- Contract build/test on this machine (the justrust toolchain lacks wasm std; use the rustup stable
+  rustc for both native tests and wasm build):
+  `JUSTRUST_TOOLCHAIN=system RUSTC="$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc" /nix/store/qbij52iqp907k5skhw3vln1s5pwb42fz-justrust-0.1.119/bin/justrust test` (or `build --release --target wasm32-unknown-unknown`).
+  Publish: `fdev publish --code contracts/clicks/target/wasm32-unknown-unknown/release/better_atlas_clicks.wasm contract --state <empty-file>`.
+- Verified end to end against local node: GET empty state -> UPDATE delta -> UPDATE notification fires -> GET shows 18-byte record for `__test__` (one test event remains in production click state; harmless).
