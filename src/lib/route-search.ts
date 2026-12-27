@@ -8,6 +8,7 @@ export interface HomeSearch {
   featured?: string
   live?: string
   adult?: string
+  show?: string
 }
 
 function str(value: unknown): string | undefined {
@@ -25,6 +26,7 @@ export function validateHomeSearch(input: Record<string, unknown>): HomeSearch {
     featured: str(input.featured),
     live: str(input.live),
     adult: str(input.adult),
+    show: str(input.show),
   }
 }
 
@@ -39,4 +41,74 @@ export function splitTags(value: string | undefined): Array<string> {
 export function joinTags(tags: Array<string>): string | undefined {
   const unique = [...new Set(tags.map((t) => t.trim().toLowerCase()).filter(Boolean))]
   return unique.length > 0 ? unique.join(',') : undefined
+}
+
+export type ExploreLocation =
+  | { to: '/'; search: HomeSearch }
+  | { to: '/search'; search: HomeSearch }
+  | { to: '/featured'; search: HomeSearch }
+  | { to: '/kind/$kind'; params: { kind: string }; search: HomeSearch }
+  | { to: '/app/$app'; params: { app: string }; search: HomeSearch }
+  | { to: '/tag/$tag'; params: { tag: string }; search: HomeSearch }
+
+function compact(search: HomeSearch): HomeSearch {
+  return Object.fromEntries(
+    Object.entries(search).filter(([, v]) => v !== undefined && v !== ''),
+  ) as HomeSearch
+}
+
+/**
+ * Canonical route for a set of Explore filters. A single facet (kind, app, tag,
+ * featured) gets its own path; no facets is `/` (or `/search` with a query);
+ * several facets fall back to `/search` with everything in the query string.
+ */
+export function exploreLocation(input: HomeSearch): ExploreLocation {
+  const f = validateHomeSearch(input as Record<string, unknown>)
+  const kind = f.kind && f.kind.toLowerCase() !== 'all' ? f.kind.toLowerCase() : undefined
+  const tags = splitTags(f.tags)
+  const app = f.app
+  const featured = f.featured === '1'
+  const rest = compact({
+    q: f.q,
+    sort: f.sort,
+    view: f.view,
+    live: f.live,
+    adult: f.adult,
+    show: f.show,
+  })
+  const facets = (kind ? 1 : 0) + (app ? 1 : 0) + tags.length + (featured ? 1 : 0)
+  if (facets === 0) return { to: rest.q ? '/search' : '/', search: rest }
+  if (facets > 1) {
+    return {
+      to: '/search',
+      search: compact({
+        ...rest,
+        kind,
+        app,
+        tags: joinTags(tags),
+        featured: featured ? '1' : undefined,
+      }),
+    }
+  }
+  if (kind) return { to: '/kind/$kind', params: { kind }, search: rest }
+  if (app) return { to: '/app/$app', params: { app }, search: rest }
+  if (featured) return { to: '/featured', search: rest }
+  return { to: '/tag/$tag', params: { tag: tags[0] }, search: rest }
+}
+
+/** Reads Explore filters back out of a location; null when the path is not an Explore page. */
+export function parseExplorePath(pathname: string, params: URLSearchParams): HomeSearch | null {
+  const search = Object.fromEntries(params.entries()) as HomeSearch
+  let seg: Array<string>
+  try {
+    seg = pathname.split('/').filter(Boolean).map(decodeURIComponent)
+  } catch {
+    return null
+  }
+  if (seg.length === 0 || (seg.length === 1 && seg[0] === 'search')) return search
+  if (seg.length === 1 && seg[0] === 'featured') return { ...search, featured: '1' }
+  if (seg.length === 2 && seg[0] === 'kind') return { ...search, kind: seg[1] }
+  if (seg.length === 2 && seg[0] === 'app') return { ...search, app: seg[1] }
+  if (seg.length === 2 && seg[0] === 'tag') return { ...search, tags: seg[1] }
+  return null
 }

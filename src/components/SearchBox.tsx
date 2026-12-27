@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate, useRouterState } from '@tanstack/react-router'
+import { useRouterState } from '@tanstack/react-router'
 import { Search, X } from 'lucide-react'
-import type { HomeSearch } from '#/lib/route-search'
+import { parseExplorePath } from '#/lib/route-search'
+import { useExploreNav } from './useExploreNav'
 import { Kbd } from './ui'
 
 export function useUrlSearchParams(): URLSearchParams {
@@ -10,7 +11,7 @@ export function useUrlSearchParams(): URLSearchParams {
 }
 
 export function SearchBox() {
-  const navigate = useNavigate()
+  const go = useExploreNav()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const params = useUrlSearchParams()
   const urlQ = params.get('q') ?? ''
@@ -40,16 +41,14 @@ export function SearchBox() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const go = (next: string, replace: boolean) => {
+  const submit = (next: string, replace: boolean) => {
     setValue(next)
-    if (pathname === '/') {
-      navigate({
-        to: '/',
-        search: (prev) => ({ ...(prev as HomeSearch), q: next.trim() || undefined }),
-        replace,
-      })
+    const filters = parseExplorePath(pathname, params)
+    const q = next.trim() || undefined
+    if (filters) {
+      go({ ...filters, show: undefined, q }, { replace })
     } else if (!replace) {
-      navigate({ to: '/', search: { q: next.trim() || undefined } })
+      go({ q })
     }
   }
 
@@ -58,7 +57,7 @@ export function SearchBox() {
       className="group relative min-w-0 flex-1"
       onSubmit={(e) => {
         e.preventDefault()
-        go(value, false)
+        submit(value, false)
         inputRef.current?.blur()
       }}
     >
@@ -70,10 +69,10 @@ export function SearchBox() {
         ref={inputRef}
         type="search"
         value={value}
-        onChange={(e) => go(e.target.value, true)}
+        onChange={(e) => submit(e.target.value, true)}
         onKeyDown={(e) => {
           if (e.key === 'Escape') {
-            if (value) go('', true)
+            if (value) submit('', true)
             else inputRef.current?.blur()
           }
         }}
@@ -85,7 +84,7 @@ export function SearchBox() {
         <button
           type="button"
           onClick={() => {
-            go('', true)
+            submit('', true)
             inputRef.current?.focus()
           }}
           className="absolute right-9 top-1/2 inline-flex h-5 w-5 -translate-y-1/2 cursor-pointer items-center justify-center rounded-[3px] text-ink-faint hover:bg-paper-2 hover:text-ink"

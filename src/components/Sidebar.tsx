@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { Link, useNavigate, useRouterState } from '@tanstack/react-router'
+import { Link, useRouterState } from '@tanstack/react-router'
 import {
   AppWindow,
   Bookmark,
@@ -18,10 +18,11 @@ import {
 import { passesSafeSearch } from '#/lib/atlas'
 import { relativeTime } from '#/lib/format'
 import type { HomeSearch } from '#/lib/route-search'
-import { splitTags, joinTags } from '#/lib/route-search'
+import { splitTags, joinTags, parseExplorePath } from '#/lib/route-search'
 import { tagCounts } from '#/lib/search'
 import { useAtlas, usePreferences } from '#/lib/store'
 import { useUrlSearchParams } from './SearchBox'
+import { useExploreNav } from './useExploreNav'
 import { KindIcon, StatusDot, TagPill } from './ui'
 
 
@@ -34,10 +35,11 @@ export function Sidebar({
 }) {
   const { snapshot, status, statusDetail, meta, refreshing, refresh } = useAtlas()
   const { safeSearch, setSafeSearch, clickCounts, setClickCounts, saved } = usePreferences()
-  const navigate = useNavigate()
+  const go = useExploreNav()
   const pathname = useRouterState({ select: (s) => s.location.pathname })
   const params = useUrlSearchParams()
-  const search = Object.fromEntries(params.entries()) as HomeSearch
+  const filters = parseExplorePath(pathname, params)
+  const search: HomeSearch = filters ?? {}
 
   const entries = snapshot?.entries ?? []
   const apps = snapshot?.apps ?? {}
@@ -72,13 +74,7 @@ export function Sidebar({
   const selectedTags = splitTags(search.tags)
 
   const updateSearch = (patch: Partial<HomeSearch>) => {
-    navigate({
-      to: '/',
-      search: (prev) => {
-        const base = pathname === '/' ? (prev as HomeSearch) : {}
-        return { ...base, ...patch } as HomeSearch
-      },
-    })
+    go({ ...search, show: undefined, ...patch })
     onClose()
   }
 
@@ -98,9 +94,9 @@ export function Sidebar({
     updateSearch({ kind: kind === 'all' ? undefined : kind })
   }
 
-  const activeKind = pathname === '/' ? (search.kind ?? 'all') : undefined
-  const activeApp = pathname === '/' ? (search.app ?? '') : ''
-  const onHome = pathname === '/'
+  const onHome = filters !== null
+  const activeKind = onHome ? (search.kind ?? 'all') : undefined
+  const activeApp = onHome ? (search.app ?? '') : ''
   const statusTone =
     status === 'ready' ? 'good' : status === 'retrying' || status === 'error' ? 'warn' : 'accent'
   const statusLabel =
@@ -164,7 +160,7 @@ export function Sidebar({
           <nav className="space-y-0.5" aria-label="Primary">
             {navItems.map((item) => {
               const Icon = item.icon
-              const active = item.exact ? pathname === item.to : pathname.startsWith(item.to)
+              const active = item.exact ? onHome : pathname.startsWith(item.to)
               return (
                 <Link data-freenet-no-intercept
                   key={item.to}

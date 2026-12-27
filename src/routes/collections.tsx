@@ -73,8 +73,8 @@ function CollectionsPage() {
           {kinds.map(([kind, list]) => (
             <Link data-freenet-no-intercept
               key={kind}
-              to="/"
-              search={{ kind: kind.toLowerCase() }}
+              to="/kind/$kind"
+              params={{ kind: kind.toLowerCase() }}
               className="group rounded-[3px] border border-rule bg-card p-4 no-underline transition hover:-translate-y-0.5 hover:border-ink-mid hover:bg-card-hover"
             >
               <div className="flex items-start justify-between">
@@ -110,8 +110,8 @@ function CollectionsPage() {
             {appGroups.map((app) => (
               <Link data-freenet-no-intercept
                 key={app.slug}
-                to="/"
-                search={{ app: app.slug }}
+                to="/app/$app"
+                params={{ app: app.slug }}
                 className="group rounded-[3px] border border-rule bg-card p-4 no-underline transition hover:-translate-y-0.5 hover:border-ink-mid hover:bg-card-hover"
               >
                 <div className="flex items-center justify-between">
@@ -153,7 +153,7 @@ function CollectionsPage() {
         ) : (
           <div className="flex flex-wrap gap-1.5 rounded-[3px] border border-rule bg-card p-4">
             {topTags.map(({ tag, count }) => (
-              <Link data-freenet-no-intercept key={tag} to="/" search={{ tags: tag }} className="no-underline">
+              <Link data-freenet-no-intercept key={tag} to="/tag/$tag" params={{ tag }} className="no-underline">
                 <TagPill tag={tag} count={count} />
               </Link>
             ))}
@@ -166,7 +166,7 @@ function CollectionsPage() {
             </summary>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {tags.slice(topTags.length).map(({ tag, count }) => (
-                <Link data-freenet-no-intercept key={tag} to="/" search={{ tags: tag }} className="no-underline">
+                <Link data-freenet-no-intercept key={tag} to="/tag/$tag" params={{ tag }} className="no-underline">
                   <TagPill tag={tag} count={count} />
                 </Link>
               ))}

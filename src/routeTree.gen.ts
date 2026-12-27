@@ -12,8 +12,13 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AboutRouteImport } from './routes/about'
 import { Route as CollectionsRouteImport } from './routes/collections'
+import { Route as FeaturedRouteImport } from './routes/featured'
 import { Route as SavedRouteImport } from './routes/saved'
+import { Route as SearchRouteImport } from './routes/search'
+import { Route as AppAppRouteImport } from './routes/app.$app'
 import { Route as EntryIdRouteImport } from './routes/entry.$id'
+import { Route as KindKindRouteImport } from './routes/kind.$kind'
+import { Route as TagTagRouteImport } from './routes/tag.$tag'
 
 const IndexRoute = IndexRouteImport.update({
   id: '/',
@@ -30,9 +35,24 @@ const CollectionsRoute = CollectionsRouteImport.update({
   path: '/collections',
   getParentRoute: () => rootRouteImport,
 } as any)
+const FeaturedRoute = FeaturedRouteImport.update({
+  id: '/featured',
+  path: '/featured',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const SavedRoute = SavedRouteImport.update({
   id: '/saved',
   path: '/saved',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const SearchRoute = SearchRouteImport.update({
+  id: '/search',
+  path: '/search',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AppAppRoute = AppAppRouteImport.update({
+  id: '/app/$app',
+  path: '/app/$app',
   getParentRoute: () => rootRouteImport,
 } as any)
 const EntryIdRoute = EntryIdRouteImport.update({
@@ -40,43 +60,104 @@ const EntryIdRoute = EntryIdRouteImport.update({
   path: '/entry/$id',
   getParentRoute: () => rootRouteImport,
 } as any)
+const KindKindRoute = KindKindRouteImport.update({
+  id: '/kind/$kind',
+  path: '/kind/$kind',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const TagTagRoute = TagTagRouteImport.update({
+  id: '/tag/$tag',
+  path: '/tag/$tag',
+  getParentRoute: () => rootRouteImport,
+} as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/collections': typeof CollectionsRoute
+  '/featured': typeof FeaturedRoute
   '/saved': typeof SavedRoute
+  '/search': typeof SearchRoute
+  '/app/$app': typeof AppAppRoute
   '/entry/$id': typeof EntryIdRoute
+  '/kind/$kind': typeof KindKindRoute
+  '/tag/$tag': typeof TagTagRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/collections': typeof CollectionsRoute
+  '/featured': typeof FeaturedRoute
   '/saved': typeof SavedRoute
+  '/search': typeof SearchRoute
+  '/app/$app': typeof AppAppRoute
   '/entry/$id': typeof EntryIdRoute
+  '/kind/$kind': typeof KindKindRoute
+  '/tag/$tag': typeof TagTagRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/about': typeof AboutRoute
   '/collections': typeof CollectionsRoute
+  '/featured': typeof FeaturedRoute
   '/saved': typeof SavedRoute
+  '/search': typeof SearchRoute
+  '/app/$app': typeof AppAppRoute
   '/entry/$id': typeof EntryIdRoute
+  '/kind/$kind': typeof KindKindRoute
+  '/tag/$tag': typeof TagTagRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
-  fullPaths: '/' | '/about' | '/collections' | '/saved' | '/entry/$id'
+  fullPaths:
+    | '/'
+    | '/about'
+    | '/collections'
+    | '/featured'
+    | '/saved'
+    | '/search'
+    | '/app/$app'
+    | '/entry/$id'
+    | '/kind/$kind'
+    | '/tag/$tag'
   fileRoutesByTo: FileRoutesByTo
-  to: '/' | '/about' | '/collections' | '/saved' | '/entry/$id'
-  id: '__root__' | '/' | '/about' | '/collections' | '/saved' | '/entry/$id'
+  to:
+    | '/'
+    | '/about'
+    | '/collections'
+    | '/featured'
+    | '/saved'
+    | '/search'
+    | '/app/$app'
+    | '/entry/$id'
+    | '/kind/$kind'
+    | '/tag/$tag'
+  id:
+    | '__root__'
+    | '/'
+    | '/about'
+    | '/collections'
+    | '/featured'
+    | '/saved'
+    | '/search'
+    | '/app/$app'
+    | '/entry/$id'
+    | '/kind/$kind'
+    | '/tag/$tag'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AboutRoute: typeof AboutRoute
   CollectionsRoute: typeof CollectionsRoute
+  FeaturedRoute: typeof FeaturedRoute
   SavedRoute: typeof SavedRoute
+  SearchRoute: typeof SearchRoute
+  AppAppRoute: typeof AppAppRoute
   EntryIdRoute: typeof EntryIdRoute
+  KindKindRoute: typeof KindKindRoute
+  TagTagRoute: typeof TagTagRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -102,11 +183,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof CollectionsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/featured': {
+      id: '/featured'
+      path: '/featured'
+      fullPath: '/featured'
+      preLoaderRoute: typeof FeaturedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/saved': {
       id: '/saved'
       path: '/saved'
       fullPath: '/saved'
       preLoaderRoute: typeof SavedRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/search': {
+      id: '/search'
+      path: '/search'
+      fullPath: '/search'
+      preLoaderRoute: typeof SearchRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/app/$app': {
+      id: '/app/$app'
+      path: '/app/$app'
+      fullPath: '/app/$app'
+      preLoaderRoute: typeof AppAppRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/entry/$id': {
@@ -116,6 +218,20 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof EntryIdRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/kind/$kind': {
+      id: '/kind/$kind'
+      path: '/kind/$kind'
+      fullPath: '/kind/$kind'
+      preLoaderRoute: typeof KindKindRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/tag/$tag': {
+      id: '/tag/$tag'
+      path: '/tag/$tag'
+      fullPath: '/tag/$tag'
+      preLoaderRoute: typeof TagTagRouteImport
+      parentRoute: typeof rootRouteImport
+    }
   }
 }
 
@@ -123,8 +239,13 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AboutRoute: AboutRoute,
   CollectionsRoute: CollectionsRoute,
+  FeaturedRoute: FeaturedRoute,
   SavedRoute: SavedRoute,
+  SearchRoute: SearchRoute,
+  AppAppRoute: AppAppRoute,
   EntryIdRoute: EntryIdRoute,
+  KindKindRoute: KindKindRoute,
+  TagTagRoute: TagTagRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)
