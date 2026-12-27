@@ -88,7 +88,7 @@ export function OpenLink({
     )
   }
   const external = isExternalLocator(entry.locator)
-  const count = counts?.get(entry.subject_id)
+  const count = counts ? (counts.get(entry.subject_id) ?? 0) : undefined
   return (
     <span className="inline-flex items-center gap-1.5">
       <a
