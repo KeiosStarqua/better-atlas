@@ -38,7 +38,8 @@ export function previewManifestUrl(): string {
 }
 
 export function previewFileUrl(file: string): string {
-  return `${gatewayOrigin()}/v1/contract/web/${PREVIEWS_CONTRACT_ID}/${file}`
+  const path = file.includes('/') ? file : `p/${file}`
+  return `${gatewayOrigin()}/v1/contract/web/${PREVIEWS_CONTRACT_ID}/${path}`
 }
 
 export function loadPreviewManifest(
