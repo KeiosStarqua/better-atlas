@@ -79,9 +79,17 @@
   `better-atlas.saved` array is migrated on first load. Saved page has Back up / Restore JSON controls;
   the backup includes the secret key so it can restore ownership, and contract state itself is public
   plaintext on Freenet.
-- In the published gateway iframe localStorage throws (opaque origin): the app warns and keeps key/cache
-  in memory, so a backup file is the only way to preserve access across reloads there. Restore replaces
-  the contract with the backup items (bumps version above both sides).
-- Verified: Rust tests via pueue rust group, real-node PUT/GET/UPDATE/replay merge, and Playwright against
-  dev server: save -> reload synced -> download backup -> clear -> restore. Node should include
-  `@noble/curves` (added for Ed25519).
+- In the published gateway iframe localStorage throws (opaque origin). There the app uses
+  `contracts/bookmark-key-delegate` (`src/contracts/bookmark-key-delegate.wasm`, delegate key
+  `f030ef133a3753c42b22ee19ec2dd63ace4cdec55072e2c6b215f510eb5f8fed`): it stores the bookmark secret in
+  the node's delegate secret store and returns it on reload; it only authorizes
+  `MessageOrigin::WebApp(BEeYvUNfgk9344Pkraep2wFk745FUM9Zx2jibQ3UFgqy)` (the website contract id is
+  hardcoded; rebuilding/changing the delegate or website contract id re-keys/breaks the secret store).
+  UI talks to the delegate through raw flatbuffers `DelegateRequest`s on the same FreenetWsApi socket
+  (JS stdlib has no delegate helpers; `sendRequest` is private). Fresh identities PUT directly instead
+  of waiting on a network GET for a contract that cannot exist yet. Fallback/backup restore still
+  works; restore replaces the contract state and updates the delegate secret.
+- Verified: Rust tests via pueue rust group, real-node PUT/GET/UPDATE/replay merge, Node delegate
+  register/get/set test, and Playwright on the deployed sandbox: fresh save -> reload auto-restores
+  saved items via delegate; clear -> reload stays empty; restore backup -> reload persists again.
+  Node should include `@noble/curves` (added for Ed25519).

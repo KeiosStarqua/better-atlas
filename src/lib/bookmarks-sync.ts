@@ -19,9 +19,26 @@ import {
   WasmContractV1,
 } from '@freenetorg/freenet-stdlib'
 import type { ResponseHandler, UpdateNotification } from '@freenetorg/freenet-stdlib'
-import { ContractCodeT } from '@freenetorg/freenet-stdlib/common'
-import { RelatedContractsT } from '@freenetorg/freenet-stdlib/client-request'
+import {
+  ApplicationMessagesT,
+  ClientRequestT,
+  ClientRequestType,
+  DelegateCodeT,
+  DelegateContainerT,
+  DelegateKeyT,
+  DelegateRequestT,
+  DelegateRequestType,
+  DelegateType,
+  InboundDelegateMsgT,
+  InboundDelegateMsgType,
+  RegisterDelegateT,
+  RelatedContractsT,
+  WasmDelegateV1T,
+} from '@freenetorg/freenet-stdlib/client-request'
+import { ApplicationMessageT, ContractCodeT } from '@freenetorg/freenet-stdlib/common'
+import { blake3 } from '@noble/hashes/blake3.js'
 import wasmUrl from '#/contracts/bookmarks-contract.wasm?url'
+import delegateWasmUrl from '#/contracts/bookmark-key-delegate.wasm?url'
 import { freenetAuthToken, freenetWsUrl } from './freenet'
 import {
   bytesToHex,
@@ -114,6 +131,42 @@ async function loadBookmarkWasm(): Promise<Uint8Array> {
   return wasmPromise
 }
 
+let delegateWasmPromise: Promise<Uint8Array> | null = null
+
+async function loadDelegateWasm(): Promise<Uint8Array> {
+  if (!delegateWasmPromise) {
+    delegateWasmPromise = fetch(delegateWasmUrl)
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`Bookmark key delegate WASM failed to load (${res.status})`)
+        return new Uint8Array(await res.arrayBuffer())
+      })
+      .catch((error: unknown) => {
+        delegateWasmPromise = null
+        throw error
+      })
+  }
+  return delegateWasmPromise
+}
+
+interface DelegateReply {
+  ok: boolean
+  secret?: string | null
+  error?: string
+}
+
+interface DelegateInfo {
+  wasm: Uint8Array
+  codeHash: Uint8Array
+  key: Uint8Array
+}
+
+interface DelegateWaiter {
+  resolve: (value: unknown) => void
+  reject: (error: Error) => void
+  timer: ReturnType<typeof setTimeout>
+  expectPayload: boolean
+}
+
 export class BookmarkSync {
   private items: SavedItem[] = []
   private version = 1
@@ -121,11 +174,16 @@ export class BookmarkSync {
   private derived: DerivedContractKey | null = null
   private wasm: Uint8Array | null = null
   private api: FreenetWsApi | null = null
-  private sessionOwner: string | null = null
+  private useDelegate = false
+  private delegateInfo: DelegateInfo | null = null
+  private delegateRegistered = false
+  private delegateWaiters: DelegateWaiter[] = []
+  private delegateSyncedSecret: string | null = null
   private loaded = false
   private contractKnown = false
   private remoteVersion = 0
   private restorePending = false
+  private freshIdentity = false
   private chain: Promise<void> = Promise.resolve()
   private disposed = false
   private attempts = 0
@@ -141,13 +199,17 @@ export class BookmarkSync {
 
   start(): void {
     this.persistentStorage = storageWorks()
+    // The published gateway iframe is an opaque origin, so localStorage throws
+    // there; keep the identity in the local node's delegate secret store instead.
+    this.useDelegate = !this.persistentStorage
     this.loadLocal()
     this.emitState()
     if (!this.identity && this.items.length > 0) {
       this.identity = newIdentity()
+      this.freshIdentity = true
       this.persistIdentity()
     }
-    if (this.identity) {
+    if (this.identity || this.items.length > 0 || this.useDelegate) {
       this.emitState()
       this.enqueue(() => this.syncNow())
     } else {
@@ -161,7 +223,7 @@ export class BookmarkSync {
     this.reconnectTimer = null
     const api = this.api
     this.api = null
-    this.sessionOwner = null
+    this.failDelegateWaiters('Bookmark sync stopped')
     try {
       void api?.disconnect(new DisconnectRequest()).catch(() => {})
     } catch {
@@ -198,6 +260,8 @@ export class BookmarkSync {
     if (!identity) {
       identity = newIdentity()
       this.identity = identity
+      this.freshIdentity = true
+      this.delegateSyncedSecret = null
       this.persistIdentity()
       this.recomputeDerived()
       this.emitState()
@@ -225,6 +289,8 @@ export class BookmarkSync {
     this.loaded = false
     this.contractKnown = false
     this.remoteVersion = 0
+    this.delegateSyncedSecret = null
+    this.freshIdentity = false
     this.restorePending = true
     this.persistIdentity()
     this.persistCache()
@@ -305,6 +371,8 @@ export class BookmarkSync {
   private ensureIdentityForWrite(): void {
     if (this.identity) return
     this.identity = newIdentity()
+    this.freshIdentity = true
+    this.delegateSyncedSecret = null
     this.persistIdentity()
   }
 
@@ -365,8 +433,9 @@ export class BookmarkSync {
   private async closeSession(): Promise<void> {
     const api = this.api
     this.api = null
-    this.sessionOwner = null
     this.loaded = false
+    this.delegateRegistered = false
+    this.failDelegateWaiters('Connection closed')
     if (api) {
       try {
         await api.disconnect(new DisconnectRequest())
@@ -376,18 +445,9 @@ export class BookmarkSync {
     }
   }
 
-  private async ensureSession(): Promise<void> {
-    if (!this.identity) throw new Error('No bookmark identity')
-    const owner = bytesToHex(this.identity.publicKey)
-    if (this.api && this.sessionOwner === owner) return
-    await this.closeSession()
-    if (!this.wasm) {
-      this.wasm = await loadBookmarkWasm()
-      this.recomputeDerived()
-      this.emitState()
-    }
+  private async ensureConnected(): Promise<void> {
+    if (this.api) return
     this.setStatus('connecting', null)
-    this.sessionOwner = owner
     const api = await this.openSocket()
     if (this.disposed) {
       try {
@@ -399,7 +459,142 @@ export class BookmarkSync {
     }
     this.api = api
     this.attempts = 0
+    this.delegateRegistered = false
     this.setStatus('syncing', null)
+  }
+
+  private async ensureDerived(): Promise<void> {
+    if (!this.identity) throw new Error('No bookmark identity')
+    if (!this.wasm) {
+      this.wasm = await loadBookmarkWasm()
+      this.recomputeDerived()
+      this.emitState()
+    } else if (!this.derived) {
+      this.recomputeDerived()
+      this.emitState()
+    }
+  }
+
+  private failDelegateWaiters(message: string): void {
+    const waiters = this.delegateWaiters.splice(0)
+    for (const waiter of waiters) {
+      clearTimeout(waiter.timer)
+      waiter.reject(new Error(message))
+    }
+  }
+
+  private handleDelegateResponse(response: unknown): void {
+    const values =
+      (response as { values?: Array<{ inbound?: { payload?: ArrayLike<number> } }> }).values ?? []
+    let payload: Uint8Array | null = null
+    for (const value of values) {
+      const raw = value.inbound?.payload
+      if (raw && raw.length > 0) {
+        payload = Uint8Array.from(raw)
+        break
+      }
+    }
+    const waiter = this.delegateWaiters.shift()
+    if (!waiter) return
+    clearTimeout(waiter.timer)
+    if (!waiter.expectPayload) {
+      waiter.resolve(null)
+      return
+    }
+    if (!payload) {
+      waiter.reject(new Error('Bookmark key delegate returned no reply'))
+      return
+    }
+    try {
+      waiter.resolve(JSON.parse(new TextDecoder().decode(payload)) as unknown)
+    } catch {
+      waiter.reject(new Error('Bookmark key delegate reply was malformed'))
+    }
+  }
+
+  private sendDelegateRequest(request: unknown, expectPayload: boolean): Promise<unknown> {
+    const api = this.api
+    if (!api) return Promise.reject(new Error('Not connected'))
+    return new Promise((resolve, reject) => {
+      const waiter: DelegateWaiter = {
+        resolve,
+        reject,
+        expectPayload,
+        timer: setTimeout(() => {
+          const index = this.delegateWaiters.indexOf(waiter)
+          if (index >= 0) this.delegateWaiters.splice(index, 1)
+          reject(new Error('Bookmark key delegate request timed out'))
+        }, 10000),
+      }
+      this.delegateWaiters.push(waiter)
+      try {
+        ;(api as unknown as { sendRequest: (req: unknown) => void }).sendRequest(request)
+      } catch (error) {
+        const index = this.delegateWaiters.indexOf(waiter)
+        if (index >= 0) this.delegateWaiters.splice(index, 1)
+        clearTimeout(waiter.timer)
+        reject(error instanceof Error ? error : new Error(String(error)))
+      }
+    })
+  }
+
+  private async ensureDelegateInfo(): Promise<DelegateInfo> {
+    if (!this.delegateInfo) {
+      const wasm = await loadDelegateWasm()
+      const codeHash = blake3(wasm)
+      const key = blake3(codeHash)
+      this.delegateInfo = { wasm, codeHash, key }
+    }
+    return this.delegateInfo
+  }
+
+  private async ensureDelegateRegistered(): Promise<void> {
+    if (!this.useDelegate || this.delegateRegistered) return
+    const info = await this.ensureDelegateInfo()
+    const code = new DelegateCodeT(Array.from(info.wasm), Array.from(info.codeHash))
+    const key = new DelegateKeyT(Array.from(info.key), Array.from(info.codeHash))
+    const delegate = new WasmDelegateV1T([], code, key)
+    const container = new DelegateContainerT(DelegateType.WasmDelegateV1, delegate)
+    const register = new RegisterDelegateT(container, new Array(32).fill(0), new Array(24).fill(0))
+    const request = new ClientRequestT(
+      ClientRequestType.DelegateRequest,
+      new DelegateRequestT(DelegateRequestType.RegisterDelegate, register),
+    )
+    await this.sendDelegateRequest(request, false)
+    this.delegateRegistered = true
+  }
+
+  private async callDelegate(request: { op: 'get' | 'set'; secret?: string }): Promise<DelegateReply> {
+    await this.ensureDelegateRegistered()
+    const info = await this.ensureDelegateInfo()
+    const payload = Array.from(new TextEncoder().encode(JSON.stringify(request)))
+    const appMessage = new ApplicationMessageT(payload, [], false)
+    const inbound = new InboundDelegateMsgT(
+      InboundDelegateMsgType.common_ApplicationMessage,
+      appMessage,
+    )
+    const applicationMessages = new ApplicationMessagesT(
+      new DelegateKeyT(Array.from(info.key), Array.from(info.codeHash)),
+      [],
+      [inbound],
+    )
+    const raw = new ClientRequestT(
+      ClientRequestType.DelegateRequest,
+      new DelegateRequestT(DelegateRequestType.ApplicationMessages, applicationMessages),
+    )
+    const reply = (await this.sendDelegateRequest(raw, true)) as DelegateReply | null
+    if (!reply || typeof reply !== 'object' || !reply.ok) {
+      throw new Error(reply?.error ?? 'Bookmark key delegate refused request')
+    }
+    return reply
+  }
+
+  private async syncIdentityToDelegate(): Promise<void> {
+    if (!this.useDelegate || !this.identity) return
+    const secret = bytesToHex(this.identity.secretKey)
+    if (this.delegateSyncedSecret === secret) return
+    await this.callDelegate({ op: 'set', secret })
+    this.delegateSyncedSecret = secret
   }
 
   private openSocket(): Promise<FreenetWsApi> {
@@ -416,7 +611,9 @@ export class BookmarkSync {
         onContractGet() {},
         onContractUpdate() {},
         onContractNotFound() {},
-        onDelegateResponse() {},
+        onDelegateResponse: (response) => {
+          this.handleDelegateResponse(response)
+        },
         onContractUpdateNotification: (notification: UpdateNotification) => {
           try {
             const notified = notification.key.encode()
@@ -467,8 +664,9 @@ export class BookmarkSync {
   private handleClose(api: FreenetWsApi): void {
     if (this.disposed || this.api !== api) return
     this.api = null
-    this.sessionOwner = null
     this.loaded = false
+    this.delegateRegistered = false
+    this.failDelegateWaiters('Freenet node disconnected')
     this.setStatus('error', 'Freenet node disconnected — saved locally; reconnecting…')
     this.scheduleReconnect()
   }
@@ -493,13 +691,43 @@ export class BookmarkSync {
   }
 
   private async syncNow(): Promise<void> {
-    if (this.disposed || !this.identity) return
+    if (this.disposed) return
     if (this.restorePending) {
       await this.pushRestored()
       return
     }
-    await this.ensureSession()
+    await this.ensureConnected()
     if (this.isDisposed()) return
+    if (this.useDelegate) {
+      await this.ensureDelegateRegistered()
+      if (!this.identity) {
+        const reply = await this.callDelegate({ op: 'get' })
+        if (reply.secret && /^[0-9a-f]{64}$/.test(reply.secret)) {
+          this.identity = identityFromSecret(hexToBytesForRestore(reply.secret))
+          this.delegateSyncedSecret = reply.secret
+          this.persistIdentity()
+          this.emitState()
+        }
+      }
+      if (this.identity) await this.syncIdentityToDelegate()
+    }
+    if (!this.identity) {
+      this.setStatus('local', 'Bookmarks are stored on this device until you save one.')
+      return
+    }
+    await this.ensureDerived()
+    if (this.isDisposed()) return
+    if (this.freshIdentity && this.items.length > 0) {
+      // A brand-new key has no existing contract; PUT directly instead of
+      // risking a slow network GET for a contract that cannot exist yet.
+      this.loaded = true
+      this.contractKnown = false
+      this.remoteVersion = 0
+      await this.pushCurrent()
+      this.freshIdentity = false
+      this.setStatus('ready', null)
+      return
+    }
     if (!this.loaded) {
       try {
         const remote = await this.fetchState()
@@ -536,8 +764,9 @@ export class BookmarkSync {
 
   private async pushRestored(): Promise<void> {
     if (this.disposed || !this.identity) return
-    await this.ensureSession()
+    await this.ensureConnected()
     if (this.isDisposed()) return
+    if (this.useDelegate) await this.syncIdentityToDelegate()
     let remoteVersion = 0
     try {
       const remote = await this.fetchState()

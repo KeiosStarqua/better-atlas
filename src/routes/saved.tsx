@@ -160,9 +160,9 @@ function SavedPage() {
 
       {!bookmarkStoragePersistent ? (
         <p className="mb-4 rounded-[3px] border border-accent/40 bg-accent-soft/30 px-3 py-2 text-[12px] leading-relaxed text-ink-mid">
-          This Freenet sandbox does not give the page persistent browser storage. Your data is
-          still written to your contract, but download a backup before reloading so you keep the
-          key that controls it.
+          Browser storage is unavailable in this Freenet sandbox. Your bookmark key is kept in
+          this Freenet node&apos;s local delegate secret store so reloads keep working; download a
+          backup to move devices or recover if the node is reset.
         </p>
       ) : null}
       {notice ? (
