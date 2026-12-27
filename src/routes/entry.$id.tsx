@@ -215,7 +215,23 @@ function EntryDetail() {
                       href={href}
                       target={external ? '_blank' : '_self'}
                       rel={external ? 'noopener noreferrer' : undefined}
-                      onClick={() => recordClick(entry.subject_id)}
+                      onClick={(e) => {
+                        if (
+                          external ||
+                          e.metaKey ||
+                          e.ctrlKey ||
+                          e.shiftKey ||
+                          e.altKey ||
+                          e.button !== 0
+                        ) {
+                          void recordClick(entry.subject_id)
+                          return
+                        }
+                        e.preventDefault()
+                        void recordClick(entry.subject_id).then(() =>
+                          window.location.assign(href),
+                        )
+                      }}
                       className="inline-flex items-center gap-1.5 rounded-[4px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline transition hover:bg-accent-deep"
                     >
                       Open {external ? 'website' : 'on Freenet'}

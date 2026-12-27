@@ -97,7 +97,12 @@ export function OpenLink({
         rel={external ? 'noopener noreferrer' : undefined}
         onClick={(e) => {
           e.stopPropagation()
-          recordClick(entry.subject_id)
+          if (external || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) {
+            void recordClick(entry.subject_id)
+            return
+          }
+          e.preventDefault()
+          void recordClick(entry.subject_id).then(() => window.location.assign(href))
         }}
         className={`inline-flex items-center gap-1 rounded-[5px] border border-rule bg-card px-2.5 py-1 text-xs font-medium text-ink transition hover:border-ink-mid hover:bg-paper-2 ${className}`}
       >

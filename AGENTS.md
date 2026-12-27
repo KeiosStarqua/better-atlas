@@ -34,6 +34,7 @@
   `JUSTRUST_TOOLCHAIN=system RUSTC="$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc" /nix/store/qbij52iqp907k5skhw3vln1s5pwb42fz-justrust-0.1.119/bin/justrust test` (or `build --release --target wasm32-unknown-unknown`).
   Publish: `fdev publish --code contracts/clicks/target/wasm32-unknown-unknown/release/better_atlas_clicks.wasm contract --state <empty-file>`.
 - Verified end to end against local node: GET empty state -> UPDATE delta -> UPDATE notification fires -> GET shows 18-byte record for `__test__` (one test event remains in production click state; harmless).
+- Click gotcha (fixed 2026-12-27): same-tab Open navigates away and could drop the WS UPDATE before it reached the node, so the count bounced back to 0 after reload. `recordClick` now returns a promise resolved on node ACK (or 1.5s timeout) and Open anchors `preventDefault()` then navigate after it; queued retries reuse the same event id (previously each retry minted a new id). Verified with Playwright on the deployed site: card Open and detail Open each persisted (`0 opens` -> `1 open` -> `2 opens` after reload), including navigating to the target contract before returning.
 
 ## Saved bookmarks contract (Keios, 2026-12-27)
 

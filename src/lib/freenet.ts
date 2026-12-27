@@ -283,14 +283,14 @@ export function connectAtlas(callbacks: AtlasCallbacks): { close: () => void; re
  */
 export function connectClicks(callbacks: {
   onCounts: (counts: Map<string, number>) => void
-}): { close: () => void; record: (subjectId: string) => void } {
+}): { close: () => void; record: (subjectId: string) => Promise<void> } {
   let disposed = false
   let api: FreenetWsApi | null = null
   let key: ContractKey | null = null
   let attempts = 0
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
-  const pending: Array<string> = []
+  const pending: Array<{ subjectId: string; eventId: Uint8Array; resolve: () => void }> = []
   let fetching = false
   let flushing = false
   let fetchSeq = 0
@@ -319,14 +319,16 @@ export function connectClicks(callbacks: {
     flushing = true
     try {
       while (!disposed && api && key && pending.length > 0) {
-        const subjectId = pending[0]
-        const delta = encodeClickDelta(subjectId, newClickEventId())
+        const click = pending[0]
+        const delta = encodeClickDelta(click.subjectId, click.eventId)
         const update = new UpdateData(UpdateDataType.DeltaUpdate, new DeltaUpdate(Array.from(delta)))
         try {
           await api.update(new UpdateRequest(key, update))
           pending.shift()
+          click.resolve()
         } catch (error) {
           console.warn('Click counter update failed:', error)
+          click.resolve()
           scheduleFetch(4000)
           break
         }
@@ -412,10 +414,13 @@ export function connectClicks(callbacks: {
       }
       api = null
     },
-    record(subjectId: string) {
-      if (disposed) return
-      pending.push(subjectId)
-      void flushPending()
+    record(subjectId: string): Promise<void> {
+      if (disposed) return Promise.resolve()
+      return new Promise<void>((resolve) => {
+        // Keep the event id across retries so a lost response never double-counts.
+        pending.push({ subjectId, eventId: newClickEventId(), resolve })
+        void flushPending()
+      })
     },
   }
 }

@@ -270,7 +270,7 @@ export function usePreferences(): PreferencesContextValue {
 
 interface ClicksContextValue {
   counts: Map<string, number> | null
-  recordClick: (subjectId: string) => void
+  recordClick: (subjectId: string) => Promise<void>
 }
 
 const ClicksContext = createContext<ClicksContextValue | null>(null)
@@ -278,7 +278,7 @@ const ClicksContext = createContext<ClicksContextValue | null>(null)
 export function ClicksProvider({ children }: { children: ReactNode }) {
   const { clickCounts, prefsReady } = usePreferences()
   const [counts, setCounts] = useState<Map<string, number> | null>(null)
-  const connRef = useRef<{ close: () => void; record: (subjectId: string) => void } | null>(null)
+  const connRef = useRef<{ close: () => void; record: (subjectId: string) => Promise<void> } | null>(null)
 
   useEffect(() => {
     if (!prefsReady) return
@@ -299,15 +299,20 @@ export function ClicksProvider({ children }: { children: ReactNode }) {
   }, [clickCounts, prefsReady])
 
   const recordClick = useCallback(
-    (subjectId: string) => {
-      if (!prefsReady || !clickCounts) return
+    (subjectId: string): Promise<void> => {
+      if (!prefsReady || !clickCounts) return Promise.resolve()
       setCounts((prev) => {
         if (!prev) return prev
         const next = new Map(prev)
         next.set(subjectId, (next.get(subjectId) ?? 0) + 1)
         return next
       })
-      connRef.current?.record(subjectId)
+      const ack = connRef.current?.record(subjectId) ?? Promise.resolve()
+      // Never hold navigation hostage to a slow/unreachable node.
+      return Promise.race([
+        ack,
+        new Promise<void>((resolve) => setTimeout(resolve, 1500)),
+      ])
     },
     [clickCounts, prefsReady],
   )
