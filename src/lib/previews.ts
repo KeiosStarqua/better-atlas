@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { hasAdultSections, type IndexEntry } from './atlas'
+import { hasAdultSections, isRiverEntry, type IndexEntry } from './atlas'
 
 export const PREVIEWS_CONTRACT_ID =
   (import.meta.env.VITE_PREVIEWS_CONTRACT_ID as string | undefined) ||
@@ -79,7 +79,7 @@ export function usePreview(entry: IndexEntry): string | null {
       listeners.delete(listener)
     }
   }, [])
-  if (hasAdultSections(entry)) return null
+  if (hasAdultSections(entry) || isRiverEntry(entry)) return null
   const file = manifest?.previews?.[entry.subject_id]?.file
   return file ? previewFileUrl(file) : null
 }

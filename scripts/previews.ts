@@ -36,6 +36,7 @@ import {
   decodeAtlasState,
   deriveIndexId,
   hasAdultSections,
+  isRiverEntry,
   parsePointerState,
   resolveLocator,
   type AppRecord,
@@ -582,7 +583,7 @@ async function runPass(): Promise<PassSummary> {
       { entry: IndexEntry; target: { url: string; isExternal: boolean } }
     >()
     for (const entry of entries) {
-      if (hasAdultSections(entry)) continue
+      if (hasAdultSections(entry) || isRiverEntry(entry)) continue
       const target = captureTarget(entry, apps)
       if (!target) continue
       eligible.set(entry.subject_id, { entry, target })

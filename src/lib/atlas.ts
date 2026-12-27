@@ -184,6 +184,13 @@ export function passesSafeSearch(entry: IndexEntry, safe: boolean): boolean {
   return cls.landing === 'general'
 }
 
+/** River chat rooms must never be screenshotted or shown with a preview (could expose chat messages). */
+export function isRiverEntry(entry: IndexEntry): boolean {
+  if (entry.kind.toLowerCase() === 'room') return true
+  const loc = entry.locator
+  return 'AppResource' in loc && loc.AppResource.app.toLowerCase() === 'river'
+}
+
 export function hasAdultSections(entry: IndexEntry): boolean {
   return entry.class?.has_adult_sections ?? false
 }
