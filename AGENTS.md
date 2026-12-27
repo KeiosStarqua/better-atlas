@@ -36,6 +36,33 @@
 - Verified end to end against local node: GET empty state -> UPDATE delta -> UPDATE notification fires -> GET shows 18-byte record for `__test__` (one test event remains in production click state; harmless).
 - Click gotcha (fixed 2026-12-27): same-tab Open navigates away and could drop the WS UPDATE before it reached the node, so the count bounced back to 0 after reload. `recordClick` now returns a promise resolved on node ACK (or 1.5s timeout) and Open anchors `preventDefault()` then navigate after it; queued retries reuse the same event id (previously each retry minted a new id). Verified with Playwright on the deployed site: card Open and detail Open each persisted (`0 opens` -> `1 open` -> `2 opens` after reload), including navigating to the target contract before returning.
 
+## Preview images contract (Keios, 2026-12-27)
+
+- Site preview screenshots live in a separate static website contract, key
+  `Cz2LGzZ2RKFz8Ve77yL68DxZ6p15MxjCVorsgC6rPCm` (signing key `better-atlas-previews` at
+  `~/.config/freenet/website-keys/better-atlas-previews.toml`, back it up). `src/lib/previews.ts` pins
+  `PREVIEWS_CONTRACT_ID` (overridable with `VITE_PREVIEWS_CONTRACT_ID`).
+- Worker `scripts/previews.ts` (Node 22 runs TS directly; `playwright-core` devDep + system Chromium)
+  resolves the Atlas pointer/index over WS, skips adult/unresolvable entries, captures each entry in a
+  fresh headless Chromium context at 640×400 JPEG q70 through the local gateway
+  (`?__sandbox=1`, external requests blocked for Freenet entries), and stores images + `manifest.json`
+  under `~/.local/state/better-atlas-previews/stage/`. Fingerprint = version/added_at/title/locator;
+  unchanged entries are skipped, failures back off 30m..24h in `state.json`, tombstoned/adult entries
+  are pruned, and `fdev website update --key better-atlas-previews <stage>` runs only when the manifest
+  hash changed. `index.html` is a placeholder (website publish requires it).
+- Control via `justfile` (state dir `~/.local/state/better-atlas-previews/`): `just previews-run`
+  (one pass), `just previews-start` (background loop, interval 10 min, log in `worker.log`),
+  `just previews-stop` (SIGTERM, closes Chromium, immediate off), `just previews-pause`/`resume`
+  (flag file; loop waits paused), `just previews-status`, `just previews-logs`. Env overrides:
+  `PREVIEWS_STATE_DIR`, `PREVIEWS_INTERVAL_MS`, `PREVIEWS_CONCURRENCY` (default 2), `PREVIEWS_LIMIT`,
+  `PREVIEWS_TIMEOUT_MS`, `PREVIEWS_SETTLE_MS`, `CHROMIUM_PATH`, `FREENET_NODE`.
+- Frontend: `CoverPlate` in `src/components/ui.tsx` uses `usePreview(entry)` (manifest fetched once
+  per 5 min, cached module-level, `cache: 'no-store'`); missing/errored images or adult entries fall
+  back to the existing gradient plate with no layout change. Dev uses `http://${VITE_NODE}` as gateway
+  origin; production uses relative `/v1/contract/web/<previews-id>/...`.
+- Verified: capture + publish for live entries via local node; gateway serves manifest 200 JSON and
+  images 200 image/jpeg; `just previews-pause/run/resume/status` and `start/stop` lifecycle tested.
+
 ## Saved bookmarks contract (Keios, 2026-12-27)
 
 - Per-user bookmarks live in `contracts/bookmarks/` (params = 32-byte Ed25519 public key, so each

@@ -15,6 +15,7 @@ import {
   type IndexEntry,
 } from '#/lib/atlas'
 import { initialsFor } from '#/lib/format'
+import { usePreview } from '#/lib/previews'
 
 export const PLATES: Record<string, { from: string; to: string }> = {
   App: { from: '#234766', to: '#3b6f95' },
@@ -152,26 +153,42 @@ export function CoverPlate({
   showIcon?: boolean
 }) {
   const plate = plateFor(entry.kind)
+  const preview = usePreview(entry)
+  const [failedSrc, setFailedSrc] = useState<string | null>(null)
+  const showPreview = preview !== null && failedSrc !== preview
   return (
     <div
       className={`relative flex items-center justify-center overflow-hidden border-b border-rule text-[#f1ecdf] ${className}`}
       style={{ background: `linear-gradient(135deg, ${plate.from}, ${plate.to})` }}
     >
-      <div
-        className="pointer-events-none absolute inset-0 opacity-25"
-        style={{
-          backgroundImage:
-            'radial-gradient(circle at 20% 20%, rgba(255,255,255,.28) 0, transparent 42%), repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 1px, transparent 1px 12px)',
-        }}
-      />
-      {showIcon ? (
-        <div className="relative flex flex-col items-center gap-1.5">
-          <KindIcon kind={entry.kind} className="h-8 w-8 opacity-90" />
-          <span className="font-mono text-[10px] uppercase tracking-[0.2em] opacity-70">
-            {initialsFor(entry)}
-          </span>
-        </div>
-      ) : null}
+      {showPreview ? (
+        <img
+          src={preview}
+          alt=""
+          loading="lazy"
+          decoding="async"
+          onError={() => setFailedSrc(preview)}
+          className="absolute inset-0 h-full w-full object-cover object-top"
+        />
+      ) : (
+        <>
+          <div
+            className="pointer-events-none absolute inset-0 opacity-25"
+            style={{
+              backgroundImage:
+                'radial-gradient(circle at 20% 20%, rgba(255,255,255,.28) 0, transparent 42%), repeating-linear-gradient(45deg, rgba(255,255,255,.06) 0 1px, transparent 1px 12px)',
+            }}
+          />
+          {showIcon ? (
+            <div className="relative flex flex-col items-center gap-1.5">
+              <KindIcon kind={entry.kind} className="h-8 w-8 opacity-90" />
+              <span className="font-mono text-[10px] uppercase tracking-[0.2em] opacity-70">
+                {initialsFor(entry)}
+              </span>
+            </div>
+          ) : null}
+        </>
+      )}
       <span className="absolute left-2.5 top-2 font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-[#f1ecdf]/80">
         {kindLabel(entry.kind)}
       </span>

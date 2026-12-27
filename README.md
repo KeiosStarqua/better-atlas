@@ -81,6 +81,33 @@ fdev publish --code target/wasm32-unknown-unknown/release/better_atlas_clicks.wa
 
 Update `CLICK_CONTRACT_ID` in `src/lib/clicks.ts` (and the README key) if republishing, then rebuild/deploy the site.
 
+### Preview images contract
+
+Entry cards/detail heroes show a captured preview image when available, falling back to the
+generated gradient plate. Previews live in a separate static website contract
+(`better-atlas-previews`, key `Cz2LGzZ2RKFz8Ve77yL68DxZ6p15MxjCVorsgC6rPCm`) containing
+`manifest.json` + `p/<subject_id>-<fingerprint>.jpg`; the frontend pins the id in
+`src/lib/previews.ts` (`VITE_PREVIEWS_CONTRACT_ID` can override at build time).
+
+The collector worker (`scripts/previews.ts`, requires Node 22+, `playwright-core` and a
+Chromium binary via `CHROMIUM_PATH` or `/home/keios/.nix-profile/bin/chromium`) resolves the Atlas
+index through the local Freenet node, screenshots new/changed live non-adult entries at 640×400,
+and publishes the staged site with `fdev website update --key better-atlas-previews` only when the
+manifest changed. State/staging lives in `~/.local/state/better-atlas-previews/`.
+
+```bash
+just previews-run       # one capture pass (then publish if changed)
+just previews-start     # background loop, every 10 min (PREVIEWS_INTERVAL_MS)
+just previews-stop      # stop the worker now
+just previews-pause     # pause captures without killing the loop
+just previews-resume    # resume captures
+just previews-status    # worker state, preview count, last run
+just previews-logs      # tail -f worker.log
+```
+
+Useful env vars: `PREVIEWS_CONCURRENCY` (default 2), `PREVIEWS_LIMIT`, `PREVIEWS_INTERVAL_MS`,
+`PREVIEWS_TIMEOUT_MS`, `PREVIEWS_STATE_DIR`, `FREENET_NODE`, `CHROMIUM_PATH`.
+
 ## Limits / notes
 
 - The Atlas index contract is read-only for this frontend and single-writer: only the curator's authorized keys can publish entries. Reviews, ratings, comments, self-submission and cross-device sync are not part of this contract; they would need a separate contract. Bookmarks use their own per-user contract (same backup key anywhere reads/writes the same state); theme, safe-search and click-count preferences stay local to the device. Bookmark contract state is public plaintext on Freenet — anyone who knows a contract id can read its bookmarks, only the holder of the Ed25519 secret key can update it. Inside the published Freenet sandbox iframe browser storage is unavailable (opaque origin), so the key/cache fall back to memory: download a backup to keep access across reloads or move the key between devices.
