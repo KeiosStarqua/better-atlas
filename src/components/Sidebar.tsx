@@ -137,7 +137,7 @@ export function Sidebar({
         }`}
         aria-label="Sidebar"
       >
-        <div className="flex items-center justify-between border-b border-rule px-4 py-3.5">
+        <div className="flex h-14 shrink-0 items-center justify-between border-b border-rule px-4">
           <Link data-freenet-no-intercept to="/" className="flex items-center gap-2.5 no-underline" onClick={onClose}>
             <span className="grid h-8 w-8 place-items-center rounded-[2px] border-[1.5px] border-ink bg-paper font-display text-lg font-bold leading-none text-accent">
               A
