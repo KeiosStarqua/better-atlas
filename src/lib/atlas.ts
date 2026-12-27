@@ -184,10 +184,14 @@ export function passesSafeSearch(entry: IndexEntry, safe: boolean): boolean {
   return cls.landing === 'general'
 }
 
-/** River chat rooms must never be screenshotted or shown with a preview (could expose chat messages). */
+const RIVER_APP_CONTRACT_ID = 'raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv'
+
+/** River chat rooms and the River app itself must never be screenshotted or shown with a preview (could expose chat messages). */
 export function isRiverEntry(entry: IndexEntry): boolean {
   if (entry.kind.toLowerCase() === 'room') return true
+  if (entry.title.trim().toLowerCase() === 'river') return true
   const loc = entry.locator
+  if ('Freenet' in loc && loc.Freenet.contract_id === RIVER_APP_CONTRACT_ID) return true
   return 'AppResource' in loc && loc.AppResource.app.toLowerCase() === 'river'
 }
 

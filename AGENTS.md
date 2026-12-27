@@ -50,7 +50,7 @@
   unchanged entries are skipped, failures back off 30m..24h in `state.json`, tombstoned/adult entries
   are pruned, and `fdev website update --key better-atlas-previews <stage>` runs only when the manifest
   hash changed. `index.html` is a placeholder (website publish requires it).
-- River rooms (`kind` Room or `AppResource.app` = river) are never captured or shown: `isRiverEntry`
+- River rooms (`kind` Room or `AppResource.app` = river) and the River app itself (title "River" or contract `raAqMh…`) are never captured or shown: `isRiverEntry`
   in `src/lib/atlas.ts` is checked by the worker (eligibility, so old River previews get pruned on the
   next pass) and by `usePreview` (UI), to avoid exposing chat messages.
 - Control via `justfile` (state dir `~/.local/state/better-atlas-previews/`): `just previews-run`
