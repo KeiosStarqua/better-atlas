@@ -70,7 +70,7 @@ function SavedPage() {
             Tap the bookmark icon on any card or detail page to save it here. Saved entries survive
             reloads on this device when storage is available.
           </p>
-          <Link
+          <Link data-freenet-no-intercept
             to="/"
             className="mt-4 inline-flex items-center gap-1.5 rounded-[3px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline hover:bg-accent-deep"
           >

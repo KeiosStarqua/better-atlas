@@ -264,7 +264,7 @@ function AboutPage() {
               >
                 Atlas repository <ExternalLink className="h-3 w-3" aria-hidden />
               </a>
-              <Link
+              <Link data-freenet-no-intercept
                 to="/collections"
                 className="inline-flex items-center gap-1 rounded-[3px] border border-rule bg-paper-2 px-2 py-1 text-ink-mid no-underline hover:border-ink-mid hover:text-ink"
               >

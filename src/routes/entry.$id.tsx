@@ -83,7 +83,7 @@ function EntryDetail() {
             ? 'Loading the Atlas index…'
             : 'Waiting for the Atlas index. Make sure your Freenet node is reachable.'}
         </p>
-        <Link to="/" className="mt-4 inline-block text-sm text-accent-deep underline">
+        <Link data-freenet-no-intercept to="/" className="mt-4 inline-block text-sm text-accent-deep underline">
           Back to Explore
         </Link>
       </div>
@@ -103,7 +103,7 @@ function EntryDetail() {
           It may have been retired (tombstoned) by the curator, or the subject id{' '}
           <code className="font-mono text-[12px] text-ink">{id}</code> is invalid.
         </p>
-        <Link
+        <Link data-freenet-no-intercept
           to="/"
           className="mt-5 inline-flex items-center gap-1.5 rounded-[4px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline hover:bg-accent-deep"
         >
@@ -130,11 +130,11 @@ function EntryDetail() {
         >
           <ArrowLeft className="h-3 w-3" aria-hidden /> Back
         </button>
-        <Link to="/" className="no-underline hover:text-ink hover:underline">
+        <Link data-freenet-no-intercept to="/" className="no-underline hover:text-ink hover:underline">
           Explore
         </Link>
         <ChevronRight className="h-3 w-3 text-ink-faint" aria-hidden />
-        <Link
+        <Link data-freenet-no-intercept
           to="/"
           search={{ kind: entry.kind.toLowerCase() }}
           className="no-underline hover:text-ink hover:underline"
@@ -160,7 +160,7 @@ function EntryDetail() {
                   {kindLabel(entry.kind)}
                 </span>
                 {appName ? (
-                  <Link
+                  <Link data-freenet-no-intercept
                     to="/"
                     search={{ app: appSlug ?? undefined }}
                     className="inline-flex items-center gap-1 rounded-[4px] border border-rule bg-paper-2 px-2 py-0.5 text-[11px] text-ink-mid no-underline hover:border-ink-mid hover:text-ink"
@@ -194,7 +194,7 @@ function EntryDetail() {
                 <div className="mt-4 flex flex-wrap items-center gap-1.5">
                   <Tag className="mr-0.5 h-3.5 w-3.5 text-ink-faint" aria-hidden />
                   {entry.tags.map((tag) => (
-                    <Link
+                    <Link data-freenet-no-intercept
                       key={tag}
                       to="/"
                       search={{ tags: tag.toLowerCase() }}
@@ -481,7 +481,7 @@ function EntryDetail() {
                   </div>
                   <div className="font-mono text-[10px] text-ink-faint">slug: {appSlug}</div>
                 </div>
-                <Link
+                <Link data-freenet-no-intercept
                   to="/"
                   search={{ app: appSlug }}
                   className="rounded-[3px] border border-rule bg-paper-2 px-2 py-1 text-[11px] text-ink-mid no-underline hover:border-ink-mid hover:text-ink"

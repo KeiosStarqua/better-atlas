@@ -31,7 +31,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <Menu className="h-4 w-4" aria-hidden />
           </button>
           <SearchBox />
-          <Link
+          <Link data-freenet-no-intercept
             to="/saved"
             className="relative inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-[3px] border border-rule bg-card text-ink-mid transition hover:border-ink-mid hover:text-ink"
             aria-label={`Saved entries (${saved.size})`}
@@ -76,7 +76,7 @@ export function Shell({ children }: { children: ReactNode }) {
                 {status === 'ready' ? 'connected' : status}
               </span>
               {meta.indexId ? <span title={meta.indexId}>index {truncateMiddle(meta.indexId, 5)}</span> : null}
-              <Link to="/about" className="text-ink-faint underline-offset-2 hover:text-ink hover:underline">
+              <Link data-freenet-no-intercept to="/about" className="text-ink-faint underline-offset-2 hover:text-ink hover:underline">
                 about
               </Link>
             </div>

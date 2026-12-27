@@ -68,7 +68,7 @@ function NotFound() {
       <p className="mt-2 text-ink-mid">
         This address does not match an entry in Atlas. Try searching or go back to Explore.
       </p>
-      <Link
+      <Link data-freenet-no-intercept
         to="/"
         className="mt-5 inline-flex items-center gap-1.5 rounded-[4px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline hover:bg-accent-deep"
       >

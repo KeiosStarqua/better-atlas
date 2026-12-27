@@ -121,7 +121,7 @@ export function EntryCardGrid({
   const appName = appNameFor(entry, apps)
   return (
     <article className="group flex h-full flex-col overflow-hidden rounded-[3px] border border-rule bg-card transition duration-150 hover:-translate-y-0.5 hover:border-ink-mid hover:bg-card-hover hover:shadow-[3px_3px_0_var(--rule-soft)]">
-      <Link
+      <Link data-freenet-no-intercept
         to="/entry/$id"
         params={{ id: entry.subject_id }}
         className="flex flex-1 flex-col text-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
@@ -185,7 +185,7 @@ export function EntryCardList({
   const appName = appNameFor(entry, apps)
   return (
     <article className="group flex items-stretch gap-0 overflow-hidden rounded-[3px] border border-rule bg-card transition hover:border-ink-mid hover:bg-card-hover">
-      <Link
+      <Link data-freenet-no-intercept
         to="/entry/$id"
         params={{ id: entry.subject_id }}
         className="flex min-w-0 flex-1 items-center gap-4 p-3 text-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
@@ -243,7 +243,7 @@ export function FeaturedCard({
   const appName = appNameFor(entry, apps)
   return (
     <article className="grid overflow-hidden rounded-[3px] border border-rule bg-card md:grid-cols-[1.05fr_1fr]">
-      <Link
+      <Link data-freenet-no-intercept
         to="/entry/$id"
         params={{ id: entry.subject_id }}
         className="block border-b border-rule text-ink no-underline md:border-b-0 md:border-r"
@@ -258,7 +258,7 @@ export function FeaturedCard({
           <KindBadge kind={entry.kind} />
           {appName ? <span className="text-[11px] text-ink-faint">on {appName}</span> : null}
         </div>
-        <Link
+        <Link data-freenet-no-intercept
           to="/entry/$id"
           params={{ id: entry.subject_id }}
           className="no-underline"

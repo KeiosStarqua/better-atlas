@@ -138,7 +138,7 @@ export function Sidebar({
         aria-label="Sidebar"
       >
         <div className="flex items-center justify-between border-b border-rule px-4 py-3.5">
-          <Link to="/" className="flex items-center gap-2.5 no-underline" onClick={onClose}>
+          <Link data-freenet-no-intercept to="/" className="flex items-center gap-2.5 no-underline" onClick={onClose}>
             <span className="grid h-8 w-8 place-items-center rounded-[2px] border-[1.5px] border-ink bg-paper font-display text-lg font-bold leading-none text-accent">
               A
             </span>
@@ -165,7 +165,7 @@ export function Sidebar({
               const Icon = item.icon
               const active = item.exact ? pathname === item.to : pathname.startsWith(item.to)
               return (
-                <Link
+                <Link data-freenet-no-intercept
                   key={item.to}
                   to={item.to}
                   onClick={onClose}
@@ -294,7 +294,7 @@ export function Sidebar({
               <span className="font-display text-[10px] font-semibold uppercase tracking-[0.16em] text-ink-faint">
                 Popular tags
               </span>
-              <Link
+              <Link data-freenet-no-intercept
                 to="/collections"
                 className="text-[10px] text-ink-faint underline-offset-2 hover:text-ink hover:underline"
               >

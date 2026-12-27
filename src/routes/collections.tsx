@@ -71,7 +71,7 @@ function CollectionsPage() {
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
           {kinds.map(([kind, list]) => (
-            <Link
+            <Link data-freenet-no-intercept
               key={kind}
               to="/"
               search={{ kind: kind.toLowerCase() }}
@@ -108,7 +108,7 @@ function CollectionsPage() {
           </h2>
           <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
             {appGroups.map((app) => (
-              <Link
+              <Link data-freenet-no-intercept
                 key={app.slug}
                 to="/"
                 search={{ app: app.slug }}
@@ -153,7 +153,7 @@ function CollectionsPage() {
         ) : (
           <div className="flex flex-wrap gap-1.5 rounded-[3px] border border-rule bg-card p-4">
             {topTags.map(({ tag, count }) => (
-              <Link key={tag} to="/" search={{ tags: tag }} className="no-underline">
+              <Link data-freenet-no-intercept key={tag} to="/" search={{ tags: tag }} className="no-underline">
                 <TagPill tag={tag} count={count} />
               </Link>
             ))}
@@ -166,7 +166,7 @@ function CollectionsPage() {
             </summary>
             <div className="mt-3 flex flex-wrap gap-1.5">
               {tags.slice(topTags.length).map(({ tag, count }) => (
-                <Link key={tag} to="/" search={{ tags: tag }} className="no-underline">
+                <Link data-freenet-no-intercept key={tag} to="/" search={{ tags: tag }} className="no-underline">
                   <TagPill tag={tag} count={count} />
                 </Link>
               ))}
