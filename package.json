@@ -1,0 +1,56 @@
+{
+  "name": "better-atlas",
+  "private": true,
+  "type": "module",
+  "imports": {
+    "#/*": "./src/*"
+  },
+  "scripts": {
+    "dev": "vite dev --port 3000",
+    "generate-routes": "vite build",
+    "build": "vite build && node scripts/finalize-build.mjs",
+    "preview": "vite preview",
+    "lint": "eslint",
+    "format": "prettier --write . && eslint --fix",
+    "check": "prettier --check .",
+    "typecheck": "tsc --noEmit",
+    "test": "bun test src/lib"
+  },
+  "dependencies": {
+    "@fontsource-variable/jetbrains-mono": "^6.0.1",
+    "@fontsource-variable/outfit": "^6.0.0",
+    "@fontsource-variable/source-sans-3": "^6.0.1",
+    "@freenetorg/freenet-stdlib": "^0.4.0",
+    "@noble/hashes": "^2.5.1",
+    "@tailwindcss/vite": "^4.1.18",
+    "@tanstack/react-devtools": "0.10.17",
+    "@tanstack/react-router": "1.172.1",
+    "@tanstack/react-router-devtools": "1.167.7",
+    "@tanstack/react-start": "1.170.3",
+    "@tanstack/router-core": "1.173.1",
+    "bs58": "^6.0.0",
+    "cbor-x": "^1.6.12",
+    "lucide-react": "^1.96.0",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "tailwindcss": "^4.1.18"
+  },
+  "devDependencies": {
+    "@tanstack/devtools-vite": "0.8.8",
+    "@tanstack/eslint-config": "0.5.0",
+    "@types/node": "^22.10.2",
+    "@types/react": "^19.2.0",
+    "@types/react-dom": "^19.2.0",
+    "@vitejs/plugin-react": "^6.0.1",
+    "eslint": "^9.20.0",
+    "prettier": "^3.8.1",
+    "typescript": "^6.0.2",
+    "vite": "^8.0.0"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": [
+      "esbuild",
+      "lightningcss"
+    ]
+  }
+}

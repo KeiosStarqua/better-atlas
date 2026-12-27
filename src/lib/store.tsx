@@ -1,0 +1,197 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react'
+import type { AtlasSnapshot } from './atlas'
+import {
+  connectAtlas,
+  type AtlasMeta,
+  type AtlasStatus,
+} from './freenet'
+
+const STORAGE_THEME = 'better-atlas.theme'
+const STORAGE_SAFE = 'better-atlas.safe-search'
+const STORAGE_SAVED = 'better-atlas.saved'
+
+type Theme = 'light' | 'dark'
+
+function readStorage(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key)
+  } catch {
+    return null
+  }
+}
+
+function writeStorage(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value)
+  } catch {
+    // Freenet containers can run sandboxed without storage; keep in memory.
+  }
+}
+
+interface AtlasContextValue {
+  snapshot: AtlasSnapshot | null
+  status: AtlasStatus
+  statusDetail: string | null
+  meta: AtlasMeta
+  refreshing: boolean
+  refresh: () => void
+}
+
+const AtlasContext = createContext<AtlasContextValue | null>(null)
+
+export function AtlasProvider({ children }: { children: ReactNode }) {
+  const [snapshot, setSnapshot] = useState<AtlasSnapshot | null>(null)
+  const [status, setStatus] = useState<AtlasStatus>('connecting')
+  const [statusDetail, setStatusDetail] = useState<string | null>(null)
+  const [meta, setMeta] = useState<AtlasMeta>({
+    indexId: null,
+    source: null,
+    pointerError: null,
+    updatedAt: null,
+    stateBytes: 0,
+  })
+  const [refreshing, setRefreshing] = useState(false)
+  const connRef = useRef<{ close: () => void; refresh: () => void } | null>(null)
+
+  useEffect(() => {
+    const conn = connectAtlas({
+      onSnapshot(next) {
+        setSnapshot(next)
+        setRefreshing(false)
+      },
+      onStatus(next, detail) {
+        setStatus(next)
+        setStatusDetail(detail ?? null)
+        if (next === 'ready') setRefreshing(false)
+      },
+      onMeta(next) {
+        setMeta(next)
+      },
+    })
+    connRef.current = conn
+    return () => {
+      conn.close()
+      connRef.current = null
+    }
+  }, [])
+
+  const refresh = useCallback(() => {
+    setRefreshing(true)
+    connRef.current?.refresh()
+  }, [])
+
+  const value = useMemo<AtlasContextValue>(
+    () => ({ snapshot, status, statusDetail, meta, refreshing, refresh }),
+    [snapshot, status, statusDetail, meta, refreshing, refresh],
+  )
+
+  return <AtlasContext.Provider value={value}>{children}</AtlasContext.Provider>
+}
+
+export function useAtlas(): AtlasContextValue {
+  const ctx = useContext(AtlasContext)
+  if (!ctx) throw new Error('useAtlas must be used inside AtlasProvider')
+  return ctx
+}
+
+interface PreferencesContextValue {
+  theme: Theme
+  toggleTheme: () => void
+  safeSearch: boolean
+  setSafeSearch: (on: boolean) => void
+  saved: Set<string>
+  toggleSaved: (id: string) => void
+  clearSaved: () => void
+}
+
+const PreferencesContext = createContext<PreferencesContextValue | null>(null)
+
+export function PreferencesProvider({ children }: { children: ReactNode }) {
+  // Initial render matches the prerendered shell; persisted preferences sync in
+  // an effect so SSR and the first client render never disagree.
+  const [theme, setTheme] = useState<Theme>('light')
+  const [prefsReady, setPrefsReady] = useState(false)
+  const [safeSearch, setSafeSearchState] = useState(true)
+  const [saved, setSaved] = useState<Set<string>>(new Set())
+
+  useEffect(() => {
+    const attr = document.documentElement.getAttribute('data-theme')
+    const stored = readStorage(STORAGE_THEME)
+    const resolved: Theme =
+      attr === 'dark' || attr === 'light'
+        ? attr
+        : stored === 'dark' || stored === 'light'
+          ? stored
+          : window.matchMedia?.('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light'
+    setTheme(resolved)
+    setSafeSearchState(readStorage(STORAGE_SAFE) !== 'off')
+    const raw = readStorage(STORAGE_SAVED)
+    if (raw) {
+      try {
+        const parsed: unknown = JSON.parse(raw)
+        if (Array.isArray(parsed)) {
+          setSaved(new Set(parsed.filter((x): x is string => typeof x === 'string')))
+        }
+      } catch {
+        // Ignore a corrupt saved list.
+      }
+    }
+    setPrefsReady(true)
+  }, [])
+
+  useEffect(() => {
+    if (!prefsReady) return
+    document.documentElement.setAttribute('data-theme', theme)
+    writeStorage(STORAGE_THEME, theme)
+  }, [theme, prefsReady])
+
+  const toggleTheme = useCallback(() => {
+    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'))
+  }, [])
+
+  const setSafeSearch = useCallback((on: boolean) => {
+    setSafeSearchState(on)
+    writeStorage(STORAGE_SAFE, on ? 'on' : 'off')
+  }, [])
+
+  const toggleSaved = useCallback((id: string) => {
+    setSaved((prev) => {
+      const next = new Set(prev)
+      if (next.has(id)) next.delete(id)
+      else next.add(id)
+      writeStorage(STORAGE_SAVED, JSON.stringify([...next]))
+      return next
+    })
+  }, [])
+
+  const clearSaved = useCallback(() => {
+    setSaved(() => {
+      writeStorage(STORAGE_SAVED, '[]')
+      return new Set()
+    })
+  }, [])
+
+  const value = useMemo<PreferencesContextValue>(
+    () => ({ theme, toggleTheme, safeSearch, setSafeSearch, saved, toggleSaved, clearSaved }),
+    [theme, toggleTheme, safeSearch, setSafeSearch, saved, toggleSaved, clearSaved],
+  )
+
+  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>
+}
+
+export function usePreferences(): PreferencesContextValue {
+  const ctx = useContext(PreferencesContext)
+  if (!ctx) throw new Error('usePreferences must be used inside PreferencesProvider')
+  return ctx
+}
