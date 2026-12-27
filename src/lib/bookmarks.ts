@@ -1,9 +1,9 @@
-//! Per-user Better Atlas bookmark state helpers.
-//!
-//! Each user owns an Ed25519 keypair. The public key is the contract parameters,
-//! so the contract instance is derived only from that key and this app's WASM.
-//! State is one owner-signed canonical JSON envelope created by `signBookmarkState`
-//! and checked by `contracts/bookmarks` before merging.
+// Per-user Better Atlas bookmark state helpers.
+//
+// Each user owns an Ed25519 keypair. The public key is the contract parameters,
+// so the contract instance is derived only from that key and this app's WASM.
+// State is one owner-signed canonical JSON envelope created by `signBookmarkState`
+// and checked by `contracts/bookmarks` before merging.
 
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { blake3 } from '@noble/hashes/blake3.js'
@@ -82,24 +82,30 @@ function compareUtf8(a: string, b: string): number {
 }
 
 /** Validate and sort items exactly as the contract does (by UTF-8 id bytes). */
-export function canonicalItems(items: Array<SavedItem>): SavedItem[] {
+export function canonicalItems(items: Array<unknown>): SavedItem[] {
   if (!Array.isArray(items)) throw new Error('Items must be an array')
   if (items.length > MAX_BOOKMARK_ITEMS) throw new Error('Too many saved items')
   const out: SavedItem[] = []
   const seen = new Set<string>()
   for (const raw of items) {
-    if (!raw || typeof raw.id !== 'string' || !raw.id.length) throw new Error('Invalid saved item id')
-    if (encoder.encode(raw.id).length > MAX_BOOKMARK_ID_BYTES) throw new Error('Saved item id too long')
+    if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
+      throw new Error('Invalid saved item')
+    }
+    const item = raw as Record<string, unknown>
+    if (typeof item.id !== 'string' || !item.id.length) throw new Error('Invalid saved item id')
+    if (encoder.encode(item.id).length > MAX_BOOKMARK_ID_BYTES) {
+      throw new Error('Saved item id too long')
+    }
     if (
-      typeof raw.saved_at !== 'number' ||
-      !Number.isSafeInteger(raw.saved_at) ||
-      raw.saved_at < 0
+      typeof item.saved_at !== 'number' ||
+      !Number.isSafeInteger(item.saved_at) ||
+      item.saved_at < 0
     ) {
       throw new Error('Invalid saved item timestamp')
     }
-    if (seen.has(raw.id)) throw new Error('Duplicate saved item id')
-    seen.add(raw.id)
-    out.push({ id: raw.id, saved_at: raw.saved_at })
+    if (seen.has(item.id)) throw new Error('Duplicate saved item id')
+    seen.add(item.id)
+    out.push({ id: item.id, saved_at: item.saved_at })
   }
   return out.sort((a, b) => compareUtf8(a.id, b.id))
 }
@@ -156,20 +162,18 @@ export function verifyBookmarkState(
   if (expectedOwner !== undefined && obj.owner !== expectedOwner) {
     throw new Error('Bookmark state belongs to another owner')
   }
-  const rawItems = obj.items as Array<Record<string, unknown>>
+  const rawItems: unknown[] = obj.items
   for (const item of rawItems) {
     if (
-      !item ||
       typeof item !== 'object' ||
+      item === null ||
       Array.isArray(item) ||
-      Object.keys(item).length !== 2 ||
-      typeof item.id !== 'string' ||
-      typeof item.saved_at !== 'number'
+      Object.keys(item).length !== 2
     ) {
       throw new Error('Malformed saved item')
     }
   }
-  const items = canonicalItems(rawItems as unknown as SavedItem[])
+  const items = canonicalItems(rawItems)
   const state: SignedBookmarkState = {
     version: obj.version,
     owner: obj.owner,
@@ -255,6 +259,8 @@ export function parseBackup(text: string): BookmarkBackup {
   ) {
     throw new Error('Backup has an invalid state version')
   }
+  if (!Array.isArray(obj.items)) throw new Error('Backup has no items list')
+  const items: unknown[] = obj.items
   const identity = identityFromSecret(hexToBytes(obj.secretKey))
   if (bytesToHex(identity.publicKey) !== obj.publicKey) {
     throw new Error('Backup public key does not match its secret key')
@@ -267,6 +273,6 @@ export function parseBackup(text: string): BookmarkBackup {
     publicKey: obj.publicKey,
     secretKey: obj.secretKey,
     stateVersion: obj.stateVersion,
-    items: canonicalItems(obj.items as SavedItem[]),
+    items: canonicalItems(items),
   }
 }

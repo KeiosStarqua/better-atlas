@@ -81,8 +81,8 @@ function AboutPage() {
               />
               <Feature
                 icon={<Bookmark className="h-4 w-4" aria-hidden />}
-                title="Saved locally"
-                text="Bookmark entries and pick a light or dark theme. Preferences stay in localStorage on this device — there is no account and no personal analytics. Anonymous open counts can be turned off in the sidebar."
+                title="Saved in your contract"
+                text="Bookmarks live in your own owner-signed Freenet contract derived from your Ed25519 key, with downloadable backup/restore. Contract state is public; your key and backup file are not. No account, no personal analytics; anonymous open counts can be turned off in the sidebar."
               />
             </div>
           </section>

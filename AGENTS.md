@@ -34,3 +34,26 @@
   `JUSTRUST_TOOLCHAIN=system RUSTC="$HOME/.rustup/toolchains/stable-x86_64-unknown-linux-gnu/bin/rustc" /nix/store/qbij52iqp907k5skhw3vln1s5pwb42fz-justrust-0.1.119/bin/justrust test` (or `build --release --target wasm32-unknown-unknown`).
   Publish: `fdev publish --code contracts/clicks/target/wasm32-unknown-unknown/release/better_atlas_clicks.wasm contract --state <empty-file>`.
 - Verified end to end against local node: GET empty state -> UPDATE delta -> UPDATE notification fires -> GET shows 18-byte record for `__test__` (one test event remains in production click state; harmless).
+
+## Saved bookmarks contract (Keios, 2026-12-27)
+
+- Per-user bookmarks live in `contracts/bookmarks/` (params = 32-byte Ed25519 public key, so each
+  user gets their own contract; no fixed shared key). State is canonical JSON
+  `{version,owner,items:[{id,saved_at}],signature}`; owner signs payload JSON with Ed25519, items
+  sorted by UTF-8 id, max 5000 items; merge picks highest valid version, then lexicographically
+  highest state bytes. Summary = tag + version + first 16 signature bytes; delta = full state unless
+  summaries match. WASM in `src/contracts/bookmarks-contract.wasm` (rebuilt from the crate; changing it
+  changes every user's contract id, so treat upgrades as a migration).
+- Frontend: pure state/crypto/key/backup helpers in `src/lib/bookmarks.ts` (+ tests in
+  `bookmarks.test.ts`), contract client in `src/lib/bookmarks-sync.ts`, wired through
+  `PreferencesProvider` (`usePreferences` exposes status/contractId/export/restore). localStorage keys:
+  `better-atlas.bookmark-identity` (secret) and `better-atlas.bookmark-cache` (items/version); old
+  `better-atlas.saved` array is migrated on first load. Saved page has Back up / Restore JSON controls;
+  the backup includes the secret key so it can restore ownership, and contract state itself is public
+  plaintext on Freenet.
+- In the published gateway iframe localStorage throws (opaque origin): the app warns and keeps key/cache
+  in memory, so a backup file is the only way to preserve access across reloads there. Restore replaces
+  the contract with the backup items (bumps version above both sides).
+- Verified: Rust tests via pueue rust group, real-node PUT/GET/UPDATE/replay merge, and Playwright against
+  dev server: save -> reload synced -> download backup -> clear -> restore. Node should include
+  `@noble/curves` (added for Ed25519).

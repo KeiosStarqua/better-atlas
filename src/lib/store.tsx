@@ -10,6 +10,10 @@ import {
 } from 'react'
 import type { AtlasSnapshot } from './atlas'
 import {
+  BookmarkSync,
+  type BookmarkSyncStatus,
+} from './bookmarks-sync'
+import {
   connectAtlas,
   connectClicks,
   type AtlasMeta,
@@ -18,7 +22,6 @@ import {
 
 const STORAGE_THEME = 'better-atlas.theme'
 const STORAGE_SAFE = 'better-atlas.safe-search'
-const STORAGE_SAVED = 'better-atlas.saved'
 const STORAGE_CLICK_COUNTS = 'better-atlas.click-counts'
 
 type Theme = 'light' | 'dark'
@@ -116,6 +119,12 @@ interface PreferencesContextValue {
   saved: Set<string>
   toggleSaved: (id: string) => void
   clearSaved: () => void
+  bookmarkStatus: BookmarkSyncStatus
+  bookmarkDetail: string | null
+  bookmarkContractId: string | null
+  bookmarkStoragePersistent: boolean
+  exportBookmarkBackup: () => Promise<string>
+  restoreBookmarkBackup: (text: string) => Promise<void>
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null)
@@ -128,6 +137,11 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [safeSearch, setSafeSearchState] = useState(true)
   const [clickCounts, setClickCountsState] = useState(true)
   const [saved, setSaved] = useState<Set<string>>(new Set())
+  const [bookmarkStatus, setBookmarkStatus] = useState<BookmarkSyncStatus>('local')
+  const [bookmarkDetail, setBookmarkDetail] = useState<string | null>(null)
+  const [bookmarkContractId, setBookmarkContractId] = useState<string | null>(null)
+  const [bookmarkStoragePersistent, setBookmarkStoragePersistent] = useState(true)
+  const bookmarkSyncRef = useRef<BookmarkSync | null>(null)
 
   useEffect(() => {
     const attr = document.documentElement.getAttribute('data-theme')
@@ -143,18 +157,27 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     setTheme(resolved)
     setSafeSearchState(readStorage(STORAGE_SAFE) !== 'off')
     setClickCountsState(readStorage(STORAGE_CLICK_COUNTS) !== 'off')
-    const raw = readStorage(STORAGE_SAVED)
-    if (raw) {
-      try {
-        const parsed: unknown = JSON.parse(raw)
-        if (Array.isArray(parsed)) {
-          setSaved(new Set(parsed.filter((x): x is string => typeof x === 'string')))
-        }
-      } catch {
-        // Ignore a corrupt saved list.
-      }
-    }
     setPrefsReady(true)
+  }, [])
+
+  useEffect(() => {
+    const sync = new BookmarkSync(
+      (state) => {
+        setSaved(new Set(state.items.map((item) => item.id)))
+        setBookmarkContractId(state.contractId)
+        setBookmarkStoragePersistent(state.persistentStorage)
+      },
+      (status, detail) => {
+        setBookmarkStatus(status)
+        setBookmarkDetail(detail)
+      },
+    )
+    bookmarkSyncRef.current = sync
+    sync.start()
+    return () => {
+      sync.dispose()
+      bookmarkSyncRef.current = null
+    }
   }, [])
 
   useEffect(() => {
@@ -178,20 +201,23 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   }, [])
 
   const toggleSaved = useCallback((id: string) => {
-    setSaved((prev) => {
-      const next = new Set(prev)
-      if (next.has(id)) next.delete(id)
-      else next.add(id)
-      writeStorage(STORAGE_SAVED, JSON.stringify([...next]))
-      return next
-    })
+    bookmarkSyncRef.current?.toggle(id)
   }, [])
 
   const clearSaved = useCallback(() => {
-    setSaved(() => {
-      writeStorage(STORAGE_SAVED, '[]')
-      return new Set()
-    })
+    bookmarkSyncRef.current?.clear()
+  }, [])
+
+  const exportBookmarkBackup = useCallback(async () => {
+    const sync = bookmarkSyncRef.current
+    if (!sync) throw new Error('Bookmark storage is not ready yet')
+    return sync.exportBackup()
+  }, [])
+
+  const restoreBookmarkBackup = useCallback(async (text: string) => {
+    const sync = bookmarkSyncRef.current
+    if (!sync) throw new Error('Bookmark storage is not ready yet')
+    await sync.restoreBackup(text)
   }, [])
 
   const value = useMemo<PreferencesContextValue>(
@@ -206,6 +232,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       saved,
       toggleSaved,
       clearSaved,
+      bookmarkStatus,
+      bookmarkDetail,
+      bookmarkContractId,
+      bookmarkStoragePersistent,
+      exportBookmarkBackup,
+      restoreBookmarkBackup,
     }),
     [
       theme,
@@ -218,6 +250,12 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       saved,
       toggleSaved,
       clearSaved,
+      bookmarkStatus,
+      bookmarkDetail,
+      bookmarkContractId,
+      bookmarkStoragePersistent,
+      exportBookmarkBackup,
+      restoreBookmarkBackup,
     ],
   )
 
