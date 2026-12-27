@@ -73,10 +73,13 @@ function wsUrl(): URL {
   return new URL(`${proto}//${window.location.host}/v1/contract/command`)
 }
 
-function authToken(): string | undefined {
+function authToken(): string {
   const injected = (window as unknown as { __FREENET_AUTH_TOKEN__?: unknown })
     .__FREENET_AUTH_TOKEN__
-  return typeof injected === 'string' && injected.length > 0 ? injected : undefined
+  // Always pass a string: leaving this undefined makes freenet-stdlib read
+  // document.cookie, which throws inside Freenet's opaque-origin sandboxed iframe.
+  // In the gateway sandbox the parent shell injects authToken into the socket URL.
+  return typeof injected === 'string' ? injected : ''
 }
 
 /**
