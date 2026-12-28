@@ -160,3 +160,4 @@
   left 17 broken previews from 18:50), the broken image sticks forever. Fix: delete those
   `subject_id`s from `~/.local/state/better-atlas-previews/stage/manifest.json` and run
   `just previews-run`; it recaptures only the missing ones and republishes the previews contract.
+- Click vs shell interceptor (fixed 2026-12-29): the gateway injects a capture-phase `click` listener into the iframe that `preventDefault`s same-origin anchors and posts `navigate` to the shell immediately, so the page was replaced before our `onClick` could send the UPDATE (real browsers lost the click; headless raced and passed). Open anchors now carry `data-freenet-no-intercept`, and after the node ACK `navigateSameTab` (`src/lib/clicks.ts`) posts the same `navigate` message to the shell. Any new link that must do async work before navigating needs the same attribute.

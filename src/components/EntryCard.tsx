@@ -12,6 +12,7 @@ import {
   type AppRecord,
   type IndexEntry,
 } from '#/lib/atlas'
+import { navigateSameTab } from '#/lib/clicks'
 import { formatDate, relativeTime, snippetFor } from '#/lib/format'
 import { highlightSegments } from '#/lib/search'
 import { useClicks, usePreferences } from '#/lib/store'
@@ -93,6 +94,7 @@ export function OpenLink({
   return (
     <span className="inline-flex items-center gap-1.5">
       <a
+        data-freenet-no-intercept
         href={href}
         target={external ? '_blank' : '_self'}
         rel={external ? 'noopener noreferrer' : undefined}
@@ -103,7 +105,7 @@ export function OpenLink({
             return
           }
           e.preventDefault()
-          void recordClick(entry.subject_id).then(() => window.location.assign(href))
+          void recordClick(entry.subject_id).then(() => navigateSameTab(href))
         }}
         className={`inline-flex items-center gap-1 rounded-[5px] border border-rule bg-card px-2.5 py-1 text-xs font-medium text-ink transition hover:border-ink-mid hover:bg-paper-2 ${className}`}
       >

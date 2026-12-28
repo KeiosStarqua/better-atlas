@@ -77,3 +77,21 @@ export function decodeClickCounts(bytes: Uint8Array): Map<string, number> {
   }
   return counts
 }
+
+/**
+ * Same-tab navigation that mirrors the Freenet shell's own anchor handling:
+ * ask the shell to navigate (the sandboxed iframe cannot), and fall back to a
+ * plain assign when not framed. Called after a click is persisted, because the
+ * shell's capture-phase interceptor would otherwise navigate away first.
+ */
+export function navigateSameTab(href: string): void {
+  const absolute = new URL(href, window.location.href).href
+  if (window.parent !== window) {
+    window.parent.postMessage(
+      { __freenet_shell__: true, type: 'navigate', href: absolute },
+      '*',
+    )
+    return
+  }
+  window.location.assign(absolute)
+}

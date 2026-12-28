@@ -45,6 +45,7 @@ import {
   snippetFor,
   truncateMiddle,
 } from '#/lib/format'
+import { navigateSameTab } from '#/lib/clicks'
 import { relatedEntries } from '#/lib/search'
 import { useAtlas, useClicks, usePreferences } from '#/lib/store'
 
@@ -214,6 +215,7 @@ function EntryDetail() {
                 {href ? (
                   <>
                     <a
+                      data-freenet-no-intercept
                       href={href}
                       target={external ? '_blank' : '_self'}
                       rel={external ? 'noopener noreferrer' : undefined}
@@ -231,7 +233,7 @@ function EntryDetail() {
                         }
                         e.preventDefault()
                         void recordClick(entry.subject_id).then(() =>
-                          window.location.assign(href),
+                          navigateSameTab(href),
                         )
                       }}
                       className="inline-flex items-center gap-1.5 rounded-[4px] border border-ink bg-ink px-4 py-2 text-sm font-medium text-paper no-underline transition hover:bg-accent-deep"
