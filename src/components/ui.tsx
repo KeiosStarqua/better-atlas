@@ -7,9 +7,11 @@ import {
   ExternalLink,
   Globe,
   MessagesSquare,
+  ShieldAlert,
   Star,
 } from 'lucide-react'
 import {
+  entryWarning,
   hasAdultSections,
   kindLabel,
   type IndexEntry,
@@ -87,6 +89,20 @@ export function VerifiedBadge({ entry }: { entry: IndexEntry }) {
     >
       <span className="h-1.5 w-1.5 rounded-full bg-warn" />
       {v.status === 'unreachable' ? 'Unreachable' : v.status}
+    </span>
+  )
+}
+
+export function EntryWarningBadge({ entry }: { entry: IndexEntry }) {
+  const warning = entryWarning(entry)
+  if (!warning) return null
+  return (
+    <span
+      className="inline-flex items-center gap-1 rounded-[4px] border border-warn/50 bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn"
+      title={warning}
+    >
+      <ShieldAlert className="h-3 w-3" aria-hidden />
+      Not from Freenet team
     </span>
   )
 }

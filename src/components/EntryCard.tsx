@@ -18,6 +18,7 @@ import { useClicks, usePreferences } from '#/lib/store'
 import {
   AdultBadge,
   CoverPlate,
+  EntryWarningBadge,
   KindBadge,
   TagPill,
   VerifiedBadge,
@@ -150,6 +151,7 @@ export function EntryCardGrid({
         <div className="flex flex-1 flex-col p-4 pb-3">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <KindBadge kind={entry.kind} />
+            <EntryWarningBadge entry={entry} />
             {entry.class?.volatility === 'feed' ? (
               <span className="text-[10px] text-ink-faint">live feed</span>
             ) : null}
@@ -226,6 +228,7 @@ export function EntryCardList({
               </span>
             ) : null}
             <AdultBadge entry={entry} />
+            <EntryWarningBadge entry={entry} />
           </div>
           <h3 className="truncate font-display text-[16px] font-semibold tracking-[-0.01em] text-ink">
             <Highlighted text={entry.title} query={query} />
@@ -276,6 +279,7 @@ export function FeaturedCard({
             <Star className="h-3 w-3 fill-current" aria-hidden /> Featured
           </span>
           <KindBadge kind={entry.kind} />
+          <EntryWarningBadge entry={entry} />
           {appName ? <span className="text-[11px] text-ink-faint">on {appName}</span> : null}
         </div>
         <Link data-freenet-no-intercept

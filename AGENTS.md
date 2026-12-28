@@ -120,6 +120,13 @@
   removes the query from the iframe URL so filters do not stick on later navigation. Unknown
   params are ignored; an existing non-root hash route is merged for Explore routes.
 
+## Entry warnings (Keios, 2026-12-28)
+
+- `entryWarning(entry)` in `src/lib/atlas.ts` returns a curator warning string for a specific listing;
+  currently the "Freenet Browser" site contract `2pHmZJo3y4wwqa85ikAqeXQfVHLuiAnEbih1nhwY6Wz3`
+  ("Freenet Browser is not from the Freenet team..."). Shown as `EntryWarningBadge` on all card
+  variants and as a warning banner on the `/entry/$id` detail page. Add new warned contracts there.
+
 ## FreeHop promo (Keios, 2026-12-27)
 
 - Sidebar (`src/components/Sidebar.tsx`) has a "FreeHop — Take me to a random site" button under the primary nav,

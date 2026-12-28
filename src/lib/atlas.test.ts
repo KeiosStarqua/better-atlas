@@ -3,6 +3,7 @@ import { encode } from 'cbor-x'
 import {
   decodeAtlasState,
   deriveIndexId,
+  entryWarning,
   hexToBytes,
   parsePointerState,
   passesSafeSearch,
@@ -73,6 +74,16 @@ describe('safe search', () => {
       class: { landing: 'general', has_adult_sections: true, volatility: 'static', classifier: 1, classified_at: 1 },
     })
     expect(passesSafeSearch(general, true)).toBe(true)
+  })
+})
+
+describe('entry warnings', () => {
+  test('warns only on the Freenet Browser contract entry', () => {
+    const browser = entry({
+      locator: { Freenet: { contract_id: '2pHmZJo3y4wwqa85ikAqeXQfVHLuiAnEbih1nhwY6Wz3', path: '/' } },
+    })
+    expect(entryWarning(browser)).toContain('not from the Freenet team')
+    expect(entryWarning(entry())).toBeNull()
   })
 })
 

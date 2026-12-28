@@ -31,6 +31,7 @@ import {
 } from '#/components/ui'
 import {
   appSlugOf,
+  entryWarning,
   hasAdultSections,
   isExternalLocator,
   kindLabel,
@@ -121,6 +122,7 @@ function EntryDetail() {
   const openCount = counts ? (counts.get(entry.subject_id) ?? 0) : undefined
   const isSaved = saved.has(entry.subject_id)
   const shareUrl = typeof window !== 'undefined' ? window.location.href : ''
+  const warning = entryWarning(entry)
 
   return (
     <div className="animate-fade-up">
@@ -156,6 +158,17 @@ function EntryDetail() {
               className="h-[168px] sm:h-[200px]"
             />
             <div className="p-5 sm:p-6">
+              {warning ? (
+                <div
+                  role="note"
+                  className="mb-4 flex items-start gap-2 rounded-[3px] border border-warn/50 bg-warn/10 px-3 py-2 text-[12.5px] leading-relaxed text-ink-2"
+                >
+                  <ShieldAlert className="mt-0.5 h-4 w-4 shrink-0 text-warn" aria-hidden />
+                  <p className="m-0">
+                    <strong className="font-semibold text-warn">{warning}</strong>
+                  </p>
+                </div>
+              ) : null}
               <div className="mb-3 flex flex-wrap items-center gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-[4px] border border-rule bg-paper-2 px-2 py-0.5 text-[11px] text-ink-2">
                   <KindIcon kind={entry.kind} className="h-3.5 w-3.5 text-ink-mid" />
