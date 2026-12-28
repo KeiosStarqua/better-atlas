@@ -66,6 +66,14 @@
 - Verified: capture + publish for live entries via local node; gateway serves manifest 200 JSON and
   images 200 image/jpeg; `just previews-pause/run/resume/status` and `start/stop` lifecycle tested.
 
+## Custom saved links (Keios, 2026-12-28)
+
+- Saved page has a paste field for a Freenet contract id or HTTP(S) URL that is not in Atlas.
+  `src/lib/custom-bookmarks.ts` encodes the target as a `url:`-prefixed bookmark id (so the signed
+  bookmark contract needs no change), normalizes gateway `/v1/contract/web/<id>/…` URLs to relative
+  gateway paths, rejects non-http(s) schemes and ids over 256 bytes. `parseCustomBookmark` decodes
+  stored ids for the "Saved links" cards (no previews, no Atlas search/safe-search filtering).
+
 ## Saved bookmarks contract (Keios, 2026-12-27)
 
 - Per-user bookmarks live in `contracts/bookmarks/` (params = 32-byte Ed25519 public key, so each
