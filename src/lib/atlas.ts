@@ -201,10 +201,18 @@ export function hasAdultSections(entry: IndexEntry): boolean {
 
 const FREENET_BROWSER_CONTRACT_ID = '2pHmZJo3y4wwqa85ikAqeXQfVHLuiAnEbih1nhwY6Wz3'
 
-/** Curator warning shown on the Freenet Browser listing and its detail page. */
-export function entryWarning(entry: IndexEntry): string | null {
+export interface PublisherNotice {
+  title: string
+  detail: string
+}
+
+/** Curator publisher notice shown on the Freenet Browser listing and its detail page. */
+export function entryWarning(entry: IndexEntry): PublisherNotice | null {
   if ('Freenet' in entry.locator && entry.locator.Freenet.contract_id === FREENET_BROWSER_CONTRACT_ID) {
-    return 'Freenet Browser is not from the Freenet team. It is a third-party Windows app — not made, run, or endorsed by the Freenet team.'
+    return {
+      title: 'Unofficial Freenet project',
+      detail: 'Not published by the Freenet team.',
+    }
   }
   return null
 }

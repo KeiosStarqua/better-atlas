@@ -21,6 +21,9 @@
   --accent-soft: #dde7f3;
   --good: #1f5c3d;
   --warn: #8a5a12;
+  --notice-bg: #fff0d5;
+  --notice-ink: #80500a;
+  --notice-rule: #e6c98c;
   --danger: #a33a32;
   --grain-opacity: 0.32;
 }
@@ -43,6 +46,9 @@
   --accent-soft: #1a2940;
   --good: #4dcc8f;
   --warn: #d8a657;
+  --notice-bg: #332715;
+  --notice-ink: #edc27c;
+  --notice-rule: #5a4520;
   --danger: #e0736a;
   --grain-opacity: 0.12;
 }
@@ -64,6 +70,9 @@
   --color-accent-soft: var(--accent-soft);
   --color-good: var(--good);
   --color-warn: var(--warn);
+  --color-notice-bg: var(--notice-bg);
+  --color-notice-ink: var(--notice-ink);
+  --color-notice-rule: var(--notice-rule);
   --color-danger: var(--danger);
 
   --font-display: "Outfit Variable", "Outfit", ui-sans-serif, system-ui, sans-serif;

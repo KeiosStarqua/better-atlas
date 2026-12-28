@@ -18,8 +18,8 @@ import { useClicks, usePreferences } from '#/lib/store'
 import {
   AdultBadge,
   CoverPlate,
-  EntryWarningBadge,
   KindBadge,
+  PublisherNoticeBar,
   TagPill,
   VerifiedBadge,
 } from './ui'
@@ -148,10 +148,10 @@ export function EntryCardGrid({
         className="flex flex-1 flex-col text-ink no-underline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent"
       >
         <CoverPlate entry={entry} appName={appName} className="h-[104px]" />
+        <PublisherNoticeBar entry={entry} />
         <div className="flex flex-1 flex-col p-4 pb-3">
           <div className="mb-1.5 flex flex-wrap items-center gap-2">
             <KindBadge kind={entry.kind} />
-            <EntryWarningBadge entry={entry} />
             {entry.class?.volatility === 'feed' ? (
               <span className="text-[10px] text-ink-faint">live feed</span>
             ) : null}
@@ -219,6 +219,7 @@ export function EntryCardList({
           showIcon
         />
         <div className="min-w-0 flex-1">
+          <PublisherNoticeBar entry={entry} className="mb-2 rounded-[2px]" />
           <div className="mb-0.5 flex flex-wrap items-center gap-2">
             <KindBadge kind={entry.kind} />
             {appName ? <span className="text-[10px] text-ink-faint">on {appName}</span> : null}
@@ -228,7 +229,6 @@ export function EntryCardList({
               </span>
             ) : null}
             <AdultBadge entry={entry} />
-            <EntryWarningBadge entry={entry} />
           </div>
           <h3 className="truncate font-display text-[16px] font-semibold tracking-[-0.01em] text-ink">
             <Highlighted text={entry.title} query={query} />
@@ -274,12 +274,12 @@ export function FeaturedCard({
         <CoverPlate entry={entry} appName={appName} className="h-full min-h-[190px]" />
       </Link>
       <div className="flex flex-col p-5">
+        <PublisherNoticeBar entry={entry} className="mb-3 rounded-[2px]" />
         <div className="mb-2 flex flex-wrap items-center gap-2">
           <span className="inline-flex items-center gap-1 rounded-[3px] bg-accent-soft px-1.5 py-0.5 font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-accent-deep">
             <Star className="h-3 w-3 fill-current" aria-hidden /> Featured
           </span>
           <KindBadge kind={entry.kind} />
-          <EntryWarningBadge entry={entry} />
           {appName ? <span className="text-[11px] text-ink-faint">on {appName}</span> : null}
         </div>
         <Link data-freenet-no-intercept

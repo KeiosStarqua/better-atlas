@@ -6,8 +6,8 @@ import {
   Copy,
   ExternalLink,
   Globe,
+  Info,
   MessagesSquare,
-  ShieldAlert,
   Star,
 } from 'lucide-react'
 import {
@@ -93,17 +93,27 @@ export function VerifiedBadge({ entry }: { entry: IndexEntry }) {
   )
 }
 
-export function EntryWarningBadge({ entry }: { entry: IndexEntry }) {
-  const warning = entryWarning(entry)
-  if (!warning) return null
+export function PublisherNoticeBar({
+  entry,
+  className = '',
+}: {
+  entry: IndexEntry
+  className?: string
+}) {
+  const notice = entryWarning(entry)
+  if (!notice) return null
   return (
-    <span
-      className="inline-flex items-center gap-1 rounded-[4px] border border-warn/50 bg-warn/10 px-1.5 py-0.5 text-[10px] font-semibold text-warn"
-      title={warning}
+    <div
+      role="note"
+      aria-label={`${notice.title} — ${notice.detail}`}
+      className={`flex items-center gap-3 border-y border-notice-rule bg-notice-bg px-4 py-3 text-notice-ink ${className}`}
     >
-      <ShieldAlert className="h-3 w-3" aria-hidden />
-      Not from Freenet team
-    </span>
+      <Info className="h-[18px] w-[18px] shrink-0" aria-hidden />
+      <div className="min-w-0 leading-snug">
+        <div className="text-[14px] font-semibold sm:text-[15px]">{notice.title}</div>
+        <div className="text-[12.5px] font-medium opacity-90">{notice.detail}</div>
+      </div>
+    </div>
   )
 }
 

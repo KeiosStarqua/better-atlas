@@ -82,7 +82,10 @@ describe('entry warnings', () => {
     const browser = entry({
       locator: { Freenet: { contract_id: '2pHmZJo3y4wwqa85ikAqeXQfVHLuiAnEbih1nhwY6Wz3', path: '/' } },
     })
-    expect(entryWarning(browser)).toContain('not from the Freenet team')
+    expect(entryWarning(browser)).toEqual({
+      title: 'Unofficial Freenet project',
+      detail: 'Not published by the Freenet team.',
+    })
     expect(entryWarning(entry())).toBeNull()
   })
 })
