@@ -129,6 +129,11 @@
   between cover and content on all card variants and on the `/entry/$id` detail page. Add new
   publisher notices there; keep it informational — no danger styling.
 
+## Source link (Keios, 2026-12-28)
+
+- About page ("Credits & links") links the Better Atlas source repository on Tangled:
+  `https://tangled.org/taquangkhoi.tngl.sh/better-atlas` (git remote `tangled`).
+
 ## FreeHop promo (Keios, 2026-12-27)
 
 - Sidebar (`src/components/Sidebar.tsx`) has a "FreeHop — Take me to a random site" button under the primary nav,
