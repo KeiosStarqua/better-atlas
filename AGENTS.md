@@ -35,6 +35,7 @@
   Publish: `fdev publish --code contracts/clicks/target/wasm32-unknown-unknown/release/better_atlas_clicks.wasm contract --state <empty-file>`.
 - Verified end to end against local node: GET empty state -> UPDATE delta -> UPDATE notification fires -> GET shows 18-byte record for `__test__` (one test event remains in production click state; harmless).
 - Click gotcha (fixed 2026-12-27): same-tab Open navigates away and could drop the WS UPDATE before it reached the node, so the count bounced back to 0 after reload. `recordClick` now returns a promise resolved on node ACK (or 1.5s timeout) and Open anchors `preventDefault()` then navigate after it; queued retries reuse the same event id (previously each retry minted a new id). Verified with Playwright on the deployed site: card Open and detail Open each persisted (`0 opens` -> `1 open` -> `2 opens` after reload), including navigating to the target contract before returning.
+- Click UPDATE key (fixed 2026-12-28): the node rejects `UPDATE` addressed by instance id alone (`ContractKey.code` must be the 32-byte code hash), so updates waited on the initial GET; clicking right after a reload before that GET returned showed the optimistic count then lost the click (no UPDATE reached the node). `CLICK_CONTRACT_CODE_HASH` in `src/lib/clicks.ts` now builds the full `ContractKey` up front and pending clicks flush immediately on socket open. Republish the clicks contract -> update both `CLICK_CONTRACT_ID` and `CLICK_CONTRACT_CODE_HASH`.
 
 ## Preview images contract (Keios, 2026-12-27)
 

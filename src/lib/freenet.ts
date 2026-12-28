@@ -10,7 +10,9 @@ import {
   type ResponseHandler,
   type UpdateNotification,
 } from '@freenetorg/freenet-stdlib'
+import bs58 from 'bs58'
 import {
+  CLICK_CONTRACT_CODE_HASH,
   CLICK_CONTRACT_ID,
   decodeClickCounts,
   encodeClickDelta,
@@ -286,7 +288,12 @@ export function connectClicks(callbacks: {
 }): { close: () => void; record: (subjectId: string) => Promise<void> } {
   let disposed = false
   let api: FreenetWsApi | null = null
-  let key: ContractKey | null = null
+  // The full key is known up front so updates can be sent without waiting for
+  // the initial GET, which otherwise drops clicks right after a reload.
+  const key = new ContractKey(
+    bs58.decode(CLICK_CONTRACT_ID),
+    bs58.decode(CLICK_CONTRACT_CODE_HASH),
+  )
   let attempts = 0
   let reconnectTimer: ReturnType<typeof setTimeout> | null = null
   let refreshTimer: ReturnType<typeof setTimeout> | null = null
@@ -315,10 +322,10 @@ export function connectClicks(callbacks: {
   }
 
   async function flushPending() {
-    if (disposed || !api || !key || flushing) return
+    if (disposed || !api || flushing) return
     flushing = true
     try {
-      while (!disposed && api && key && pending.length > 0) {
+      while (!disposed && api && pending.length > 0) {
         const click = pending[0]
         const delta = encodeClickDelta(click.subjectId, click.eventId)
         const update = new UpdateData(UpdateDataType.DeltaUpdate, new DeltaUpdate(Array.from(delta)))
@@ -344,12 +351,11 @@ export function connectClicks(callbacks: {
     const seq = ++fetchSeq
     try {
       const res = await withTimeout(
-        api.get(new GetRequest(key ?? ContractKey.fromInstanceId(CLICK_CONTRACT_ID), false, true)),
+        api.get(new GetRequest(key, false, true)),
         15000,
         'Click counter request',
       )
       if (disposed || seq !== fetchSeq) return
-      if (res.key) key = res.key
       callbacks.onCounts(decodeClickCounts(Uint8Array.from(res.state)))
       void flushPending()
     } catch {
@@ -384,12 +390,12 @@ export function connectClicks(callbacks: {
       onOpen() {
         if (disposed) return
         attempts = 0
+        void flushPending()
         void fetchClicks()
       },
       onClose() {
         if (disposed) return
         api = null
-        key = null
         scheduleReconnect()
       },
     }

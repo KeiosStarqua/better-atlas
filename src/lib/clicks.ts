@@ -7,6 +7,11 @@
  */
 
 export const CLICK_CONTRACT_ID = 'BNXqkM1utkomRyyDmBC2e8HsgYic1CZWFW3TADxWwyyn'
+// Code hash of the published clicks contract. UPDATE requests must carry the
+// full key (instance id + code hash); without it the node rejects the update
+// until an initial GET returns the key, dropping fast clicks after reload.
+export const CLICK_CONTRACT_CODE_HASH =
+  '6QzaZMFJhx57ejewYcR7zmJAbiBbbUUJqqpW3qLcbVtz'
 export const CLICK_EVENT_ID_BYTES = 8
 const MAX_SUBJECT_BYTES = 128
 
