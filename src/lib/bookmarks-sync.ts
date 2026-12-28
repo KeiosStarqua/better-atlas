@@ -285,14 +285,18 @@ export class BookmarkSync {
 
   async exportRecovery(): Promise<{ key: string; phrase: string }> {
     this.wasm = await loadBookmarkWasm()
+    let created = false
     if (!this.identity) {
       this.identity = newIdentity()
       this.freshIdentity = true
       this.delegateSyncedSecret = null
       this.persistIdentity()
+      created = true
     }
     this.recomputeDerived()
     this.emitState()
+    // Persist a brand-new key in the node delegate store (sandbox lacks localStorage).
+    if (created) void this.enqueue(() => this.syncNow())
     return {
       key: encodeRecoveryKey(this.identity.secretKey),
       phrase: recoveryPhrase(this.identity.secretKey),
