@@ -142,3 +142,12 @@
 - Sidebar (`src/components/Sidebar.tsx`) has a "FreeHop — Take me to a random site" button under the primary nav,
   a plain relative link (`FREEHOP_HREF`) to the FreeHop website contract
   `A3DVuAFRn9jmG9rR6JEDQjM7TwQMHt2btZXmbHXNbrp1`. If FreeHop is republished under a new key, update that constant.
+
+## Preview recapture after gateway/node changes (2026-12-28)
+
+- The previews worker only recaptures an entry when its fingerprint
+  (`version/added_at/title/locator`) changes. If the gateway renders wrongly during a pass
+  (e.g. captures unstyled HTML right before a `freenet-node` restart at 18:51:58 on 2026-12-28
+  left 17 broken previews from 18:50), the broken image sticks forever. Fix: delete those
+  `subject_id`s from `~/.local/state/better-atlas-previews/stage/manifest.json` and run
+  `just previews-run`; it recaptures only the missing ones and republishes the previews contract.
