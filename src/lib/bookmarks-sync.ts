@@ -18,7 +18,10 @@ import {
   UpdateRequest,
   WasmContractV1,
 } from '@freenetorg/freenet-stdlib'
-import type { ResponseHandler, UpdateNotification } from '@freenetorg/freenet-stdlib'
+import type {
+  ResponseHandler,
+  UpdateNotification,
+} from '@freenetorg/freenet-stdlib'
 import {
   ApplicationMessagesT,
   ClientRequestT,
@@ -35,7 +38,10 @@ import {
   RelatedContractsT,
   WasmDelegateV1T,
 } from '@freenetorg/freenet-stdlib/client-request'
-import { ApplicationMessageT, ContractCodeT } from '@freenetorg/freenet-stdlib/common'
+import {
+  ApplicationMessageT,
+  ContractCodeT,
+} from '@freenetorg/freenet-stdlib/common'
 import { blake3 } from '@noble/hashes/blake3.js'
 import wasmUrl from '#/contracts/bookmarks-contract.wasm?url'
 import delegateWasmUrl from '#/contracts/bookmark-key-delegate.wasm?url'
@@ -43,21 +49,27 @@ import { freenetAuthToken, freenetWsUrl } from './freenet'
 import {
   bytesToHex,
   canonicalItems,
-  createBackup,
   deriveBookmarkContractKey,
+  encodeRecoveryKey,
+  identityFromRecovery,
   identityFromSecret,
   newIdentity,
-  parseBackup,
+  recoveryPhrase,
   signBookmarkState,
   verifyBookmarkState,
 } from './bookmarks'
-import type { BookmarkIdentity, DerivedContractKey, SavedItem } from './bookmarks'
+import type {
+  BookmarkIdentity,
+  DerivedContractKey,
+  SavedItem,
+} from './bookmarks'
 
 const STORAGE_IDENTITY = 'better-atlas.bookmark-identity'
 const STORAGE_CACHE = 'better-atlas.bookmark-cache'
 const LEGACY_SAVED = 'better-atlas.saved'
 
-export type BookmarkSyncStatus = 'local' | 'connecting' | 'syncing' | 'ready' | 'error'
+export type BookmarkSyncStatus =
+  'local' | 'connecting' | 'syncing' | 'ready' | 'error'
 
 export interface BookmarkSyncState {
   items: SavedItem[]
@@ -94,7 +106,11 @@ function storageWorks(): boolean {
   }
 }
 
-function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise<T> {
+function withTimeout<T>(
+  promise: Promise<T>,
+  ms: number,
+  label: string,
+): Promise<T> {
   return new Promise<T>((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error(`${label} timed out`)), ms)
     promise.then(
@@ -111,7 +127,9 @@ function withTimeout<T>(promise: Promise<T>, ms: number, label: string): Promise
 }
 
 function isNotFound(error: unknown): boolean {
-  return /not found/i.test(error instanceof Error ? error.message : String(error))
+  return /not found/i.test(
+    error instanceof Error ? error.message : String(error),
+  )
 }
 
 let wasmPromise: Promise<Uint8Array> | null = null
@@ -120,7 +138,10 @@ async function loadBookmarkWasm(): Promise<Uint8Array> {
   if (!wasmPromise) {
     wasmPromise = fetch(wasmUrl)
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Bookmark contract WASM failed to load (${res.status})`)
+        if (!res.ok)
+          throw new Error(
+            `Bookmark contract WASM failed to load (${res.status})`,
+          )
         return new Uint8Array(await res.arrayBuffer())
       })
       .catch((error: unknown) => {
@@ -137,7 +158,10 @@ async function loadDelegateWasm(): Promise<Uint8Array> {
   if (!delegateWasmPromise) {
     delegateWasmPromise = fetch(delegateWasmUrl)
       .then(async (res) => {
-        if (!res.ok) throw new Error(`Bookmark key delegate WASM failed to load (${res.status})`)
+        if (!res.ok)
+          throw new Error(
+            `Bookmark key delegate WASM failed to load (${res.status})`,
+          )
         return new Uint8Array(await res.arrayBuffer())
       })
       .catch((error: unknown) => {
@@ -194,7 +218,10 @@ export class BookmarkSync {
 
   constructor(
     private readonly onState: (state: BookmarkSyncState) => void,
-    private readonly onStatus: (status: BookmarkSyncStatus, detail: string | null) => void,
+    private readonly onStatus: (
+      status: BookmarkSyncStatus,
+      detail: string | null,
+    ) => void,
   ) {}
 
   start(): void {
@@ -213,7 +240,10 @@ export class BookmarkSync {
       this.emitState()
       this.enqueue(() => this.syncNow())
     } else {
-      this.setStatus('local', 'Bookmarks are stored on this device until you save one.')
+      this.setStatus(
+        'local',
+        'Bookmarks are stored on this device until you save one.',
+      )
     }
   }
 
@@ -253,49 +283,51 @@ export class BookmarkSync {
     if (this.identity) this.enqueue(() => this.syncNow())
   }
 
-  async exportBackup(): Promise<string> {
-    const wasm = await loadBookmarkWasm()
-    this.wasm = wasm
-    let identity = this.identity
-    if (!identity) {
-      identity = newIdentity()
-      this.identity = identity
+  async exportRecovery(): Promise<{ key: string; phrase: string }> {
+    this.wasm = await loadBookmarkWasm()
+    if (!this.identity) {
+      this.identity = newIdentity()
       this.freshIdentity = true
       this.delegateSyncedSecret = null
       this.persistIdentity()
-      this.recomputeDerived()
-      this.emitState()
     }
-    const derived = this.derived
-    if (!derived) throw new Error('Bookmark contract key is unavailable')
-    const backup = createBackup(identity, derived.contractId, this.version, this.items)
-    return JSON.stringify(backup, null, 2)
+    this.recomputeDerived()
+    this.emitState()
+    return {
+      key: encodeRecoveryKey(this.identity.secretKey),
+      phrase: recoveryPhrase(this.identity.secretKey),
+    }
   }
 
-  async restoreBackup(text: string): Promise<void> {
-    const backup = parseBackup(text)
+  async restoreRecovery(text: string): Promise<void> {
+    const identity = identityFromRecovery(text)
     const wasm = await loadBookmarkWasm()
-    const identity = identityFromSecret(hexToBytesForRestore(backup.secretKey))
     const derived = deriveBookmarkContractKey(wasm, identity.publicKey)
-    if (backup.contractId !== derived.contractId) {
-      throw new Error('Backup was created for a different bookmark contract version')
+    // Fetch the existing contract before swapping identity so a bad network
+    // does not replace the current key with a fresh one.
+    await this.ensureConnected()
+    if (this.disposed) return
+    let remote: ReturnType<typeof verifyBookmarkState> | null = null
+    try {
+      remote = await this.fetchStateFor(identity, derived)
+    } catch (error) {
+      if (!isNotFound(error)) throw error
     }
-    await this.closeSession()
     this.wasm = wasm
     this.identity = identity
     this.derived = derived
-    this.items = backup.items
-    this.version = backup.stateVersion
-    this.loaded = false
-    this.contractKnown = false
-    this.remoteVersion = 0
+    this.items = remote ? remote.items : []
+    this.version = remote ? remote.version : 1
+    this.loaded = true
+    this.contractKnown = remote !== null
+    this.remoteVersion = remote ? remote.version : 0
     this.delegateSyncedSecret = null
     this.freshIdentity = false
-    this.restorePending = true
+    this.restorePending = false
     this.persistIdentity()
     this.persistCache()
     this.emitState()
-    await this.enqueue(() => this.pushRestored())
+    await this.enqueue(() => this.syncNow())
   }
 
   private loadLocal(): void {
@@ -303,8 +335,13 @@ export class BookmarkSync {
     if (rawIdentity) {
       try {
         const parsed = JSON.parse(rawIdentity) as { secretKey?: unknown }
-        if (typeof parsed.secretKey === 'string' && /^[0-9a-f]{64}$/.test(parsed.secretKey)) {
-          this.identity = identityFromSecret(hexToBytesForRestore(parsed.secretKey))
+        if (
+          typeof parsed.secretKey === 'string' &&
+          /^[0-9a-f]{64}$/.test(parsed.secretKey)
+        ) {
+          this.identity = identityFromSecret(
+            hexToBytesForRestore(parsed.secretKey),
+          )
         }
       } catch {
         // Ignore a corrupt identity; a backup can restore it.
@@ -313,7 +350,10 @@ export class BookmarkSync {
     const rawCache = readStorage(STORAGE_CACHE)
     if (rawCache) {
       try {
-        const parsed = JSON.parse(rawCache) as { version?: unknown; items?: unknown }
+        const parsed = JSON.parse(rawCache) as {
+          version?: unknown
+          items?: unknown
+        }
         if (
           typeof parsed.version === 'number' &&
           Number.isSafeInteger(parsed.version) &&
@@ -333,7 +373,9 @@ export class BookmarkSync {
       try {
         const parsed: unknown = JSON.parse(legacy)
         if (Array.isArray(parsed)) {
-          const ids = parsed.filter((x): x is string => typeof x === 'string' && x.length > 0)
+          const ids = parsed.filter(
+            (x): x is string => typeof x === 'string' && x.length > 0,
+          )
           const seen = new Set<string>()
           this.items = canonicalItems(
             ids
@@ -356,7 +398,10 @@ export class BookmarkSync {
     if (!this.identity) return
     writeStorage(
       STORAGE_IDENTITY,
-      JSON.stringify({ version: 1, secretKey: bytesToHex(this.identity.secretKey) }),
+      JSON.stringify({
+        version: 1,
+        secretKey: bytesToHex(this.identity.secretKey),
+      }),
     )
   }
 
@@ -426,23 +471,9 @@ export class BookmarkSync {
   }
 
   private key(): ContractKey {
-    if (!this.derived) throw new Error('Bookmark contract key is not derived yet')
+    if (!this.derived)
+      throw new Error('Bookmark contract key is not derived yet')
     return new ContractKey(this.derived.instanceId, this.derived.codeHash)
-  }
-
-  private async closeSession(): Promise<void> {
-    const api = this.api
-    this.api = null
-    this.loaded = false
-    this.delegateRegistered = false
-    this.failDelegateWaiters('Connection closed')
-    if (api) {
-      try {
-        await api.disconnect(new DisconnectRequest())
-      } catch {
-        // Already closed.
-      }
-    }
   }
 
   private async ensureConnected(): Promise<void> {
@@ -485,7 +516,11 @@ export class BookmarkSync {
 
   private handleDelegateResponse(response: unknown): void {
     const values =
-      (response as { values?: Array<{ inbound?: { payload?: ArrayLike<number> } }> }).values ?? []
+      (
+        response as {
+          values?: Array<{ inbound?: { payload?: ArrayLike<number> } }>
+        }
+      ).values ?? []
     let payload: Uint8Array | null = null
     for (const value of values) {
       const raw = value.inbound?.payload
@@ -512,7 +547,10 @@ export class BookmarkSync {
     }
   }
 
-  private sendDelegateRequest(request: unknown, expectPayload: boolean): Promise<unknown> {
+  private sendDelegateRequest(
+    request: unknown,
+    expectPayload: boolean,
+  ): Promise<unknown> {
     const api = this.api
     if (!api) return Promise.reject(new Error('Not connected'))
     return new Promise((resolve, reject) => {
@@ -528,7 +566,9 @@ export class BookmarkSync {
       }
       this.delegateWaiters.push(waiter)
       try {
-        ;(api as unknown as { sendRequest: (req: unknown) => void }).sendRequest(request)
+        ;(
+          api as unknown as { sendRequest: (req: unknown) => void }
+        ).sendRequest(request)
       } catch (error) {
         const index = this.delegateWaiters.indexOf(waiter)
         if (index >= 0) this.delegateWaiters.splice(index, 1)
@@ -551,11 +591,24 @@ export class BookmarkSync {
   private async ensureDelegateRegistered(): Promise<void> {
     if (!this.useDelegate || this.delegateRegistered) return
     const info = await this.ensureDelegateInfo()
-    const code = new DelegateCodeT(Array.from(info.wasm), Array.from(info.codeHash))
-    const key = new DelegateKeyT(Array.from(info.key), Array.from(info.codeHash))
+    const code = new DelegateCodeT(
+      Array.from(info.wasm),
+      Array.from(info.codeHash),
+    )
+    const key = new DelegateKeyT(
+      Array.from(info.key),
+      Array.from(info.codeHash),
+    )
     const delegate = new WasmDelegateV1T([], code, key)
-    const container = new DelegateContainerT(DelegateType.WasmDelegateV1, delegate)
-    const register = new RegisterDelegateT(container, new Array(32).fill(0), new Array(24).fill(0))
+    const container = new DelegateContainerT(
+      DelegateType.WasmDelegateV1,
+      delegate,
+    )
+    const register = new RegisterDelegateT(
+      container,
+      new Array(32).fill(0),
+      new Array(24).fill(0),
+    )
     const request = new ClientRequestT(
       ClientRequestType.DelegateRequest,
       new DelegateRequestT(DelegateRequestType.RegisterDelegate, register),
@@ -564,10 +617,15 @@ export class BookmarkSync {
     this.delegateRegistered = true
   }
 
-  private async callDelegate(request: { op: 'get' | 'set'; secret?: string }): Promise<DelegateReply> {
+  private async callDelegate(request: {
+    op: 'get' | 'set'
+    secret?: string
+  }): Promise<DelegateReply> {
     await this.ensureDelegateRegistered()
     const info = await this.ensureDelegateInfo()
-    const payload = Array.from(new TextEncoder().encode(JSON.stringify(request)))
+    const payload = Array.from(
+      new TextEncoder().encode(JSON.stringify(request)),
+    )
     const appMessage = new ApplicationMessageT(payload, [], false)
     const inbound = new InboundDelegateMsgT(
       InboundDelegateMsgType.common_ApplicationMessage,
@@ -580,9 +638,15 @@ export class BookmarkSync {
     )
     const raw = new ClientRequestT(
       ClientRequestType.DelegateRequest,
-      new DelegateRequestT(DelegateRequestType.ApplicationMessages, applicationMessages),
+      new DelegateRequestT(
+        DelegateRequestType.ApplicationMessages,
+        applicationMessages,
+      ),
     )
-    const reply = (await this.sendDelegateRequest(raw, true)) as DelegateReply | null
+    const reply = (await this.sendDelegateRequest(
+      raw,
+      true,
+    )) as DelegateReply | null
     if (!reply || typeof reply !== 'object' || !reply.ok) {
       throw new Error(reply?.error ?? 'Bookmark key delegate refused request')
     }
@@ -628,7 +692,8 @@ export class BookmarkSync {
           }
         },
         onErr: (err) => {
-          if (!this.disposed) console.warn('Bookmark contract host error:', err.cause)
+          if (!this.disposed)
+            console.warn('Bookmark contract host error:', err.cause)
         },
         onOpen: () => {
           if (settled || !created) return
@@ -667,23 +732,40 @@ export class BookmarkSync {
     this.loaded = false
     this.delegateRegistered = false
     this.failDelegateWaiters('Freenet node disconnected')
-    this.setStatus('error', 'Freenet node disconnected — saved locally; reconnecting…')
+    this.setStatus(
+      'error',
+      'Freenet node disconnected — saved locally; reconnecting…',
+    )
     this.scheduleReconnect()
   }
 
-  private async fetchState(): Promise<{ state: ReturnType<typeof verifyBookmarkState> }> {
+  private async fetchState(): Promise<ReturnType<typeof verifyBookmarkState>> {
+    if (!this.identity) throw new Error('Not connected')
+    return this.fetchStateFor(this.identity, this.derived)
+  }
+
+  private async fetchStateFor(
+    identity: BookmarkIdentity,
+    derived: DerivedContractKey | null,
+  ): Promise<ReturnType<typeof verifyBookmarkState>> {
     const api = this.api
-    if (!api || !this.identity) throw new Error('Not connected')
+    if (!api) throw new Error('Not connected')
+    if (!derived) throw new Error('Bookmark contract key is not derived yet')
     const res = await withTimeout(
-      api.get(new GetRequest(this.key(), false, true)),
+      api.get(
+        new GetRequest(
+          new ContractKey(derived.instanceId, derived.codeHash),
+          false,
+          true,
+        ),
+      ),
       15000,
       'Bookmark contract request',
     )
-    const state = verifyBookmarkState(
+    return verifyBookmarkState(
       Uint8Array.from(res.state),
-      bytesToHex(this.identity.publicKey),
+      bytesToHex(identity.publicKey),
     )
-    return { state }
   }
 
   private isDisposed(): boolean {
@@ -712,7 +794,10 @@ export class BookmarkSync {
       if (this.identity) await this.syncIdentityToDelegate()
     }
     if (!this.identity) {
-      this.setStatus('local', 'Bookmarks are stored on this device until you save one.')
+      this.setStatus(
+        'local',
+        'Bookmarks are stored on this device until you save one.',
+      )
       return
     }
     await this.ensureDerived()
@@ -732,10 +817,10 @@ export class BookmarkSync {
       try {
         const remote = await this.fetchState()
         this.contractKnown = true
-        this.remoteVersion = remote.state.version
-        if (remote.state.version >= this.version) {
-          this.items = remote.state.items
-          this.version = remote.state.version
+        this.remoteVersion = remote.version
+        if (remote.version >= this.version) {
+          this.items = remote.items
+          this.version = remote.version
           this.persistCache()
           this.emitState()
         }
@@ -770,7 +855,7 @@ export class BookmarkSync {
     let remoteVersion = 0
     try {
       const remote = await this.fetchState()
-      remoteVersion = remote.state.version
+      remoteVersion = remote.version
       this.contractKnown = true
     } catch (error) {
       if (isNotFound(error)) {
@@ -794,21 +879,41 @@ export class BookmarkSync {
 
   private async pushCurrent(): Promise<void> {
     const api = this.api
-    if (!api || !this.identity || !this.derived) throw new Error('Not connected')
-    const { bytes } = signBookmarkState(this.identity.secretKey, this.version, this.items)
+    if (!api || !this.identity || !this.derived)
+      throw new Error('Not connected')
+    const { bytes } = signBookmarkState(
+      this.identity.secretKey,
+      this.version,
+      this.items,
+    )
     const key = this.key()
     const put = async () => {
-      const code = new ContractCodeT(Array.from(this.wasm!), Array.from(this.derived!.codeHash))
-      const contractKey = new ContractKey(this.derived!.instanceId, this.derived!.codeHash)
+      const code = new ContractCodeT(
+        Array.from(this.wasm!),
+        Array.from(this.derived!.codeHash),
+      )
+      const contractKey = new ContractKey(
+        this.derived!.instanceId,
+        this.derived!.codeHash,
+      )
       const contract = new WasmContractV1(
         code,
         Array.from(this.identity!.publicKey),
         contractKey,
       )
-      const container = new ContractContainer(ContractType.WasmContractV1, contract)
+      const container = new ContractContainer(
+        ContractType.WasmContractV1,
+        contract,
+      )
       await withTimeout(
         api.put(
-          new PutRequest(container, Array.from(bytes), new RelatedContractsT(), true, false),
+          new PutRequest(
+            container,
+            Array.from(bytes),
+            new RelatedContractsT(),
+            true,
+            false,
+          ),
         ),
         20000,
         'Bookmark contract put',
@@ -848,5 +953,3 @@ function hexToBytesForRestore(hex: string): Uint8Array {
   }
   return out
 }
-
-

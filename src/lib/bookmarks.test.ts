@@ -1,11 +1,12 @@
 import { describe, expect, test } from 'bun:test'
 import {
   bytesToHex,
-  createBackup,
   deriveBookmarkContractKey,
+  encodeRecoveryKey,
   hexToBytes,
+  identityFromRecovery,
   identityFromSecret,
-  parseBackup,
+  recoveryPhrase,
   signBookmarkState,
   verifyBookmarkState,
   type SavedItem,
@@ -28,12 +29,16 @@ describe('bookmark contract state', () => {
   })
 
   test('rejects tampering, wrong owner and non-canonical JSON', () => {
-    const { state, bytes } = signBookmarkState(SEED, 1, [{ id: 'alpha', saved_at: 1 }])
+    const { state, bytes } = signBookmarkState(SEED, 1, [
+      { id: 'alpha', saved_at: 1 },
+    ])
     const tampered = new TextEncoder().encode(
       new TextDecoder().decode(bytes).replace('"alpha"', '"gamma"'),
     )
     expect(() => verifyBookmarkState(tampered)).toThrow()
-    const other = bytesToHex(identityFromSecret(new Uint8Array(32).fill(9)).publicKey)
+    const other = bytesToHex(
+      identityFromSecret(new Uint8Array(32).fill(9)).publicKey,
+    )
     expect(() => verifyBookmarkState(bytes, other)).toThrow()
     const spaced = new TextEncoder().encode(JSON.stringify(state, null, 2))
     expect(() => verifyBookmarkState(spaced)).toThrow()
@@ -60,21 +65,19 @@ describe('bookmark contract key and backup', () => {
     expect(a.instanceId.length).toBe(32)
   })
 
-  test('backup round-trips secret, items and version', () => {
+  test('recovery phrase and key restore the same identity', () => {
     const identity = identityFromSecret(SEED)
-    const derived = deriveBookmarkContractKey(new TextEncoder().encode('wasm'), identity.publicKey)
-    const backup = createBackup(identity, derived.contractId, 4, [
-      { id: 'b', saved_at: 2 },
-      { id: 'a', saved_at: 1 },
-    ])
-    const parsed = parseBackup(JSON.stringify(backup))
-    expect(parsed.secretKey).toBe(bytesToHex(SEED))
-    expect(parsed.contractId).toBe(derived.contractId)
-    expect(parsed.stateVersion).toBe(4)
-    expect(parsed.items.map((item) => item.id)).toEqual(['a', 'b'])
-    expect(() => parseBackup('{"format":"other"}')).toThrow()
-    const badKey = { ...backup, publicKey: bytesToHex(identityFromSecret(new Uint8Array(32).fill(3)).publicKey) }
-    expect(() => parseBackup(JSON.stringify(badKey))).toThrow()
+    const phrase = recoveryPhrase(SEED)
+    expect(phrase.split(' ')).toHaveLength(24)
+    expect(identityFromRecovery(phrase)).toEqual(identity)
+    const key = encodeRecoveryKey(SEED)
+    expect(identityFromRecovery(key)).toEqual(identity)
+    expect(identityFromRecovery(bytesToHex(SEED))).toEqual(identity)
+    expect(() =>
+      identityFromRecovery(phrase.replace(phrase.split(' ')[0], 'zoo')),
+    ).toThrow()
+    expect(() => identityFromRecovery(key.slice(0, -1) + 'z')).toThrow()
+    expect(() => identityFromRecovery('not a valid phrase at all')).toThrow()
   })
 
   test('hex helpers reject malformed input', () => {

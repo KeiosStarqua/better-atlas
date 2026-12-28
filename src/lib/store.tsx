@@ -9,10 +9,7 @@ import {
   type ReactNode,
 } from 'react'
 import type { AtlasSnapshot } from './atlas'
-import {
-  BookmarkSync,
-  type BookmarkSyncStatus,
-} from './bookmarks-sync'
+import { BookmarkSync, type BookmarkSyncStatus } from './bookmarks-sync'
 import {
   connectAtlas,
   connectClicks,
@@ -65,7 +62,9 @@ export function AtlasProvider({ children }: { children: ReactNode }) {
     stateBytes: 0,
   })
   const [refreshing, setRefreshing] = useState(false)
-  const connRef = useRef<{ close: () => void; refresh: () => void } | null>(null)
+  const connRef = useRef<{ close: () => void; refresh: () => void } | null>(
+    null,
+  )
 
   useEffect(() => {
     const conn = connectAtlas({
@@ -123,8 +122,8 @@ interface PreferencesContextValue {
   bookmarkDetail: string | null
   bookmarkContractId: string | null
   bookmarkStoragePersistent: boolean
-  exportBookmarkBackup: () => Promise<string>
-  restoreBookmarkBackup: (text: string) => Promise<void>
+  exportBookmarkRecovery: () => Promise<{ key: string; phrase: string }>
+  restoreBookmarkRecovery: (text: string) => Promise<void>
 }
 
 const PreferencesContext = createContext<PreferencesContextValue | null>(null)
@@ -137,10 +136,14 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
   const [safeSearch, setSafeSearchState] = useState(true)
   const [clickCounts, setClickCountsState] = useState(true)
   const [saved, setSaved] = useState<Set<string>>(new Set())
-  const [bookmarkStatus, setBookmarkStatus] = useState<BookmarkSyncStatus>('local')
+  const [bookmarkStatus, setBookmarkStatus] =
+    useState<BookmarkSyncStatus>('local')
   const [bookmarkDetail, setBookmarkDetail] = useState<string | null>(null)
-  const [bookmarkContractId, setBookmarkContractId] = useState<string | null>(null)
-  const [bookmarkStoragePersistent, setBookmarkStoragePersistent] = useState(true)
+  const [bookmarkContractId, setBookmarkContractId] = useState<string | null>(
+    null,
+  )
+  const [bookmarkStoragePersistent, setBookmarkStoragePersistent] =
+    useState(true)
   const bookmarkSyncRef = useRef<BookmarkSync | null>(null)
 
   useEffect(() => {
@@ -208,16 +211,16 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
     bookmarkSyncRef.current?.clear()
   }, [])
 
-  const exportBookmarkBackup = useCallback(async () => {
+  const exportBookmarkRecovery = useCallback(async () => {
     const sync = bookmarkSyncRef.current
     if (!sync) throw new Error('Bookmark storage is not ready yet')
-    return sync.exportBackup()
+    return sync.exportRecovery()
   }, [])
 
-  const restoreBookmarkBackup = useCallback(async (text: string) => {
+  const restoreBookmarkRecovery = useCallback(async (text: string) => {
     const sync = bookmarkSyncRef.current
     if (!sync) throw new Error('Bookmark storage is not ready yet')
-    await sync.restoreBackup(text)
+    await sync.restoreRecovery(text)
   }, [])
 
   const value = useMemo<PreferencesContextValue>(
@@ -236,8 +239,8 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       bookmarkDetail,
       bookmarkContractId,
       bookmarkStoragePersistent,
-      exportBookmarkBackup,
-      restoreBookmarkBackup,
+      exportBookmarkRecovery,
+      restoreBookmarkRecovery,
     }),
     [
       theme,
@@ -254,17 +257,22 @@ export function PreferencesProvider({ children }: { children: ReactNode }) {
       bookmarkDetail,
       bookmarkContractId,
       bookmarkStoragePersistent,
-      exportBookmarkBackup,
-      restoreBookmarkBackup,
+      exportBookmarkRecovery,
+      restoreBookmarkRecovery,
     ],
   )
 
-  return <PreferencesContext.Provider value={value}>{children}</PreferencesContext.Provider>
+  return (
+    <PreferencesContext.Provider value={value}>
+      {children}
+    </PreferencesContext.Provider>
+  )
 }
 
 export function usePreferences(): PreferencesContextValue {
   const ctx = useContext(PreferencesContext)
-  if (!ctx) throw new Error('usePreferences must be used inside PreferencesProvider')
+  if (!ctx)
+    throw new Error('usePreferences must be used inside PreferencesProvider')
   return ctx
 }
 
@@ -278,7 +286,10 @@ const ClicksContext = createContext<ClicksContextValue | null>(null)
 export function ClicksProvider({ children }: { children: ReactNode }) {
   const { clickCounts, prefsReady } = usePreferences()
   const [counts, setCounts] = useState<Map<string, number> | null>(null)
-  const connRef = useRef<{ close: () => void; record: (subjectId: string) => Promise<void> } | null>(null)
+  const connRef = useRef<{
+    close: () => void
+    record: (subjectId: string) => Promise<void>
+  } | null>(null)
 
   useEffect(() => {
     if (!prefsReady) return
@@ -317,9 +328,14 @@ export function ClicksProvider({ children }: { children: ReactNode }) {
     [clickCounts, prefsReady],
   )
 
-  const value = useMemo<ClicksContextValue>(() => ({ counts, recordClick }), [counts, recordClick])
+  const value = useMemo<ClicksContextValue>(
+    () => ({ counts, recordClick }),
+    [counts, recordClick],
+  )
 
-  return <ClicksContext.Provider value={value}>{children}</ClicksContext.Provider>
+  return (
+    <ClicksContext.Provider value={value}>{children}</ClicksContext.Provider>
+  )
 }
 
 export function useClicks(): ClicksContextValue {

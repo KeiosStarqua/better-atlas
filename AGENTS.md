@@ -79,9 +79,9 @@
   `bookmarks.test.ts`), contract client in `src/lib/bookmarks-sync.ts`, wired through
   `PreferencesProvider` (`usePreferences` exposes status/contractId/export/restore). localStorage keys:
   `better-atlas.bookmark-identity` (secret) and `better-atlas.bookmark-cache` (items/version); old
-  `better-atlas.saved` array is migrated on first load. Saved page has Back up / Restore JSON controls;
-  the backup includes the secret key so it can restore ownership, and contract state itself is public
-  plaintext on Freenet.
+  `better-atlas.saved` array is migrated on first load. Saved page exports a 24-word BIP39 recovery
+  phrase (or a base58check recovery key with prefix byte 1) and restores from phrase, key, or the
+  legacy hex secret; it restores ownership, and contract state itself is public plaintext on Freenet.
 - In the published gateway iframe localStorage throws (opaque origin). There the app uses
   `contracts/bookmark-key-delegate` (`src/contracts/bookmark-key-delegate.wasm`, delegate key
   `f030ef133a3753c42b22ee19ec2dd63ace4cdec55072e2c6b215f510eb5f8fed`): it stores the bookmark secret in

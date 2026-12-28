@@ -7,11 +7,12 @@
 
 import { ed25519 } from '@noble/curves/ed25519.js'
 import { blake3 } from '@noble/hashes/blake3.js'
+import { entropyToMnemonic, mnemonicToEntropy } from '@scure/bip39'
+import { wordlist } from '@scure/bip39/wordlists/english.js'
 import bs58 from 'bs58'
 
 export const MAX_BOOKMARK_ITEMS = 5000
 export const MAX_BOOKMARK_ID_BYTES = 256
-export const BACKUP_FORMAT = 'better-atlas-bookmarks-backup'
 
 export interface SavedItem {
   id: string
@@ -30,17 +31,6 @@ export interface BookmarkIdentity {
   publicKey: Uint8Array
 }
 
-export interface BookmarkBackup {
-  format: typeof BACKUP_FORMAT
-  version: 1
-  exportedAt: string
-  contractId: string
-  publicKey: string
-  secretKey: string
-  stateVersion: number
-  items: SavedItem[]
-}
-
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
@@ -51,7 +41,11 @@ export function bytesToHex(bytes: Uint8Array): string {
 }
 
 export function hexToBytes(hex: string): Uint8Array {
-  if (typeof hex !== 'string' || hex.length % 2 !== 0 || !/^[0-9a-f]*$/.test(hex)) {
+  if (
+    typeof hex !== 'string' ||
+    hex.length % 2 !== 0 ||
+    !/^[0-9a-f]*$/.test(hex)
+  ) {
     throw new Error('Expected lowercase hex')
   }
   const out = new Uint8Array(hex.length / 2)
@@ -92,7 +86,8 @@ export function canonicalItems(items: Array<unknown>): SavedItem[] {
       throw new Error('Invalid saved item')
     }
     const item = raw as Record<string, unknown>
-    if (typeof item.id !== 'string' || !item.id.length) throw new Error('Invalid saved item id')
+    if (typeof item.id !== 'string' || !item.id.length)
+      throw new Error('Invalid saved item id')
     if (encoder.encode(item.id).length > MAX_BOOKMARK_ID_BYTES) {
       throw new Error('Saved item id too long')
     }
@@ -110,7 +105,11 @@ export function canonicalItems(items: Array<unknown>): SavedItem[] {
   return out.sort((a, b) => compareUtf8(a.id, b.id))
 }
 
-function payloadJson(version: number, owner: string, items: SavedItem[]): string {
+function payloadJson(
+  version: number,
+  owner: string,
+  items: SavedItem[],
+): string {
   return JSON.stringify({
     version,
     owner,
@@ -123,13 +122,19 @@ export function signBookmarkState(
   version: number,
   items: Array<SavedItem>,
 ): { state: SignedBookmarkState; bytes: Uint8Array } {
-  if (!Number.isSafeInteger(version) || version < 1) throw new Error('Invalid state version')
+  if (!Number.isSafeInteger(version) || version < 1)
+    throw new Error('Invalid state version')
   const identity = identityFromSecret(secretKey)
   const owner = bytesToHex(identity.publicKey)
   const canonical = canonicalItems(items)
   const payload = encoder.encode(payloadJson(version, owner, canonical))
   const signature = bytesToHex(ed25519.sign(payload, secretKey))
-  const state: SignedBookmarkState = { version, owner, items: canonical, signature }
+  const state: SignedBookmarkState = {
+    version,
+    owner,
+    items: canonical,
+    signature,
+  }
   return { state, bytes: encoder.encode(JSON.stringify(state)) }
 }
 
@@ -156,9 +161,11 @@ export function verifyBookmarkState(
   ) {
     throw new Error('Malformed bookmark state')
   }
-  if (!Number.isSafeInteger(obj.version) || obj.version < 1) throw new Error('Invalid version')
+  if (!Number.isSafeInteger(obj.version) || obj.version < 1)
+    throw new Error('Invalid version')
   if (!/^[0-9a-f]{64}$/.test(obj.owner)) throw new Error('Invalid owner key')
-  if (!/^[0-9a-f]{128}$/.test(obj.signature)) throw new Error('Invalid signature encoding')
+  if (!/^[0-9a-f]{128}$/.test(obj.signature))
+    throw new Error('Invalid signature encoding')
   if (expectedOwner !== undefined && obj.owner !== expectedOwner) {
     throw new Error('Bookmark state belongs to another owner')
   }
@@ -184,7 +191,9 @@ export function verifyBookmarkState(
   if (decoder.decode(bytes) !== JSON.stringify(state)) {
     throw new Error('Bookmark state is not canonical JSON')
   }
-  const payload = encoder.encode(payloadJson(state.version, state.owner, state.items))
+  const payload = encoder.encode(
+    payloadJson(state.version, state.owner, state.items),
+  )
   const valid = ed25519.verify(
     hexToBytes(state.signature),
     payload,
@@ -211,68 +220,46 @@ export function deriveBookmarkContractKey(
   return { codeHash, instanceId, contractId: bs58.encode(instanceId) }
 }
 
-export function createBackup(
-  identity: BookmarkIdentity,
-  contractId: string,
-  stateVersion: number,
-  items: Array<SavedItem>,
-): BookmarkBackup {
-  return {
-    format: BACKUP_FORMAT,
-    version: 1,
-    exportedAt: new Date().toISOString(),
-    contractId,
-    publicKey: bytesToHex(identity.publicKey),
-    secretKey: bytesToHex(identity.secretKey),
-    stateVersion,
-    items: canonicalItems(items),
-  }
+export function recoveryPhrase(secretKey: Uint8Array): string {
+  if (secretKey.length !== 32) throw new Error('Invalid secret key length')
+  return entropyToMnemonic(secretKey, wordlist)
 }
 
-export function parseBackup(text: string): BookmarkBackup {
-  let parsed: unknown
+export function encodeRecoveryKey(secretKey: Uint8Array): string {
+  if (secretKey.length !== 32) throw new Error('Invalid secret key length')
+  const payload = new Uint8Array([1, ...secretKey])
+  const checksum = blake3(payload).slice(0, 4)
+  return bs58.encode(new Uint8Array([...payload, ...checksum]))
+}
+
+export function identityFromRecovery(text: string): BookmarkIdentity {
+  const value = text.trim()
+  if (!value) throw new Error('Recovery phrase or key is empty')
+  if (/\s/.test(value)) {
+    if (value.split(/\s+/).length !== 24)
+      throw new Error('Recovery phrase must be 24 words')
+    try {
+      return identityFromSecret(
+        mnemonicToEntropy(value.toLowerCase(), wordlist),
+      )
+    } catch {
+      throw new Error('Recovery phrase is not valid')
+    }
+  }
+  // Also accept the legacy hex secret from earlier JSON backups.
+  if (/^[0-9a-fA-F]{64}$/.test(value))
+    return identityFromSecret(hexToBytes(value.toLowerCase()))
+  let raw: Uint8Array
   try {
-    parsed = JSON.parse(text)
+    raw = bs58.decode(value)
   } catch {
-    throw new Error('Backup file is not valid JSON')
+    throw new Error('Recovery key is not valid')
   }
-  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw new Error('Backup file is malformed')
-  }
-  const obj = parsed as Record<string, unknown>
-  if (obj.format !== BACKUP_FORMAT || obj.version !== 1) {
-    throw new Error('Not a Better Atlas bookmarks backup (version 1)')
-  }
-  if (typeof obj.secretKey !== 'string' || !/^[0-9a-f]{64}$/.test(obj.secretKey)) {
-    throw new Error('Backup has an invalid secret key')
-  }
-  if (typeof obj.publicKey !== 'string' || !/^[0-9a-f]{64}$/.test(obj.publicKey)) {
-    throw new Error('Backup has an invalid public key')
-  }
-  if (typeof obj.contractId !== 'string' || !obj.contractId) {
-    throw new Error('Backup has no contract id')
-  }
-  if (
-    typeof obj.stateVersion !== 'number' ||
-    !Number.isSafeInteger(obj.stateVersion) ||
-    obj.stateVersion < 1
-  ) {
-    throw new Error('Backup has an invalid state version')
-  }
-  if (!Array.isArray(obj.items)) throw new Error('Backup has no items list')
-  const items: unknown[] = obj.items
-  const identity = identityFromSecret(hexToBytes(obj.secretKey))
-  if (bytesToHex(identity.publicKey) !== obj.publicKey) {
-    throw new Error('Backup public key does not match its secret key')
-  }
-  return {
-    format: BACKUP_FORMAT,
-    version: 1,
-    exportedAt: typeof obj.exportedAt === 'string' ? obj.exportedAt : '',
-    contractId: obj.contractId,
-    publicKey: obj.publicKey,
-    secretKey: obj.secretKey,
-    stateVersion: obj.stateVersion,
-    items: canonicalItems(items),
-  }
+  if (raw.length !== 37 || raw[0] !== 1)
+    throw new Error('Recovery key is not valid')
+  const payload = raw.slice(0, 33)
+  const checksum = blake3(payload).slice(0, 4)
+  if (!checksum.every((byte, i) => byte === raw[33 + i]))
+    throw new Error('Recovery key is not valid')
+  return identityFromSecret(payload.slice(1))
 }
