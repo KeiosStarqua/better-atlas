@@ -1,0 +1,6 @@
+Package {
+    name: "better-atlas-data"
+    version: "0.1.0"
+    entry: "atlas_data.main"
+    caps: [.Fs, .Process, .Env, .Stdio, .Clock]
+}

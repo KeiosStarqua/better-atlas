@@ -1,0 +1,180 @@
+namespace atlas_data
+
+priv fn usage() -> str {
+    let s = "better-atlas-data — manage your Better Atlas previews and bookmarks\n\n"
+    s.push("Usage: better-atlas-data <group> <command> [args] [options]\n\n")
+    s.push("Previews (local previews worker data):\n")
+    s.push("  previews status                 Worker/manifest/failure summary\n")
+    s.push("  previews list [--missing] [--json]\n")
+    s.push("  previews failures [--json]\n")
+    s.push("  previews retry [SUBJECT_ID...]  Clear backoff for all or listed failures\n")
+    s.push("  previews remove SUBJECT_ID...   Drop preview(s) from manifest and delete images\n")
+    s.push("  previews prune                  Delete images not referenced by manifest\n")
+    s.push("  previews check                  Report missing/tiny/orphan images\n")
+    s.push("  previews publish                fdev website update --key <PREVIEWS_KEY> stage\n\n")
+    s.push("Bookmarks (your own contract; key from BETTER_ATLAS_BOOKMARK_KEY or --key):\n")
+    s.push("  bookmarks list [--json]\n")
+    s.push("  bookmarks add <ID>\n")
+    s.push("  bookmarks remove <ID>\n\n")
+    s.push("Options:\n")
+    s.push("  --key <recovery-key|64-hex-secret>  Your Better Atlas bookmark key\n")
+    s.push("  --wasm <path>                       bookmarks-contract.wasm (default src/contracts/...)\n")
+    s.push("  --json                              JSON output for list/failures\n")
+    s.push("  --missing                           list: only previews whose image is missing\n\n")
+    s.push("Environment: PREVIEWS_STATE_DIR, PREVIEWS_KEY, BETTER_ATLAS_BOOKMARK_KEY, BOOKMARKS_WASM, FDEV\n")
+    s
+}
+
+priv fn usage_fail() -> u8 fails { CliError } {
+    fail CliError { msg: "invalid arguments (run: better-atlas-data --help)", code: 2 }
+}
+
+priv fn rest_words(words: Vec<str>, start: u64) -> Vec<str> {
+    let out = Vec.new<str>()
+    for i in start..words.len() { out.push(words[i].clone()) }
+    out
+}
+
+priv fn dispatch_previews(words: Vec<str>, json: bool, missing: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    if words.len() < 2u64 { return usage_fail()? }
+    let sub = words[1]
+    let dir = previews_dir()
+    let rest = rest_words(words, 2u64)
+    if sub == "status" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return previews_status(dir)?
+    }
+    if sub == "list" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return previews_list(dir, json, missing)?
+    }
+    if sub == "failures" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return previews_failures(dir, json)?
+    }
+    if sub == "retry" {
+        return previews_retry(dir, rest)?
+    }
+    if sub == "remove" {
+        return previews_remove(dir, rest)?
+    }
+    if sub == "prune" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return previews_prune(dir)?
+    }
+    if sub == "check" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return previews_check(dir)?
+    }
+    if sub == "publish" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return previews_publish(dir)?
+    }
+    return usage_fail()?
+}
+
+priv fn dispatch_bookmarks(words: Vec<str>, ctx: BookmarkCtx, json: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    if words.len() < 2u64 { return usage_fail()? }
+    let sub = words[1]
+    let rest = rest_words(words, 2u64)
+    if sub == "list" {
+        if rest.len() > 0u64 { return usage_fail()? }
+        return bookmarks_list(ctx, json)?
+    }
+    if sub == "add" {
+        if rest.len() != 1u64 { return usage_fail()? }
+        return bookmarks_add(ctx, rest[0])?
+    }
+    if sub == "remove" {
+        if rest.len() != 1u64 { return usage_fail()? }
+        return bookmarks_remove(ctx, rest[0])?
+    }
+    return usage_fail()?
+}
+
+fn run() -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    let raw = std.os.args()
+    let words = Vec.new<str>()
+    let json = false
+    let missing = false
+    let key: Option<str> = Option.None
+    let wasm: Option<str> = Option.None
+    let i = 0u64
+    while i < raw.len() {
+        let a = raw[i]
+        if a == "-h" || a == "--help" || a == "help" {
+            std.sys.Stdio.write_out(usage())?
+            return 0u8
+        }
+        if a == "--json" {
+            json = true
+            i += 1u64
+            continue
+        }
+        if a == "--missing" {
+            missing = true
+            i += 1u64
+            continue
+        }
+        if a == "--key" || a == "--wasm" {
+            if i + 1u64 >= raw.len() {
+                fail CliError { msg: "missing value for $a", code: 2 }
+            }
+            if a == "--key" { key = Option.Some(raw[i + 1u64].clone()) } else { wasm = Option.Some(raw[i + 1u64].clone()) }
+            i += 2u64
+            continue
+        }
+        if a == "--" {
+            for j in i + 1u64..raw.len() { words.push(raw[j].clone()) }
+            break
+        }
+        if a.starts_with("-") {
+            fail CliError { msg: "unknown option: $a", code: 2 }
+        }
+        words.push(a.clone())
+        i += 1u64
+    }
+    if words.len() == 0u64 {
+        std.sys.Stdio.write_out(usage())?
+        return 0u8
+    }
+    let group = words[0]
+    if group == "previews" {
+        return dispatch_previews(words, json, missing)?
+    }
+    if group == "bookmarks" {
+        let key_text = match key {
+            .Some(k) => k,
+            .None => std.sys.Env.var("BETTER_ATLAS_BOOKMARK_KEY") ?? "",
+        }
+        if key_text.trim().is_empty() {
+            fail CliError { msg: "bookmark key required: set BETTER_ATLAS_BOOKMARK_KEY or pass --key <recovery key>", code: 2 }
+        }
+        let ctx = make_ctx(key_text, wasm)?
+        return dispatch_bookmarks(words, ctx, json)?
+    }
+    fail CliError { msg: "unknown command: $group (run: better-atlas-data --help)", code: 2 }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.SystemFs, std.sys.SystemProcess, std.sys.SystemEnv, std.sys.SystemStdio, std.sys.Clock.Live } {
+        try { run()? } catch {
+            CliError { msg, code } => {
+                std.sys.Stdio.eprintln("error: $msg")
+                code
+            },
+            std.sys.IoError { kind, path } => {
+                std.sys.Stdio.eprintln("I/O error ($kind): $path")
+                1u8
+            },
+            std.Malformed { .. } => {
+                std.sys.Stdio.eprintln("error: malformed data (invalid UTF-8 or hex)")
+                1u8
+            },
+            std.json.Bad { .. } => {
+                std.sys.Stdio.eprintln("error: invalid JSON in state file")
+                1u8
+            },
+        }
+    }
+}

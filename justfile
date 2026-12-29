@@ -36,3 +36,7 @@ previews-logs:
 # Run a raw worker command (run|loop|start|stop|status|pause|resume)
 previews *args:
     node scripts/previews.ts {{args}}
+
+# Manage local previews data and your bookmarks (Blood CLI)
+data *args:
+    cd tools/better-atlas-data && blood run atlas_data.main -- {{args}}

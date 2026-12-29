@@ -1,0 +1,391 @@
+namespace atlas_data
+
+@derive(std.Json)
+pub struct PreviewRecord {
+    file: str
+    fingerprint: str
+    captured_at: u64
+    version: u64
+}
+
+@derive(std.Json)
+pub struct PreviewManifest {
+    version: u64
+    updated_at: u64
+    previews: Map<str, PreviewRecord>
+}
+
+@derive(std.Json)
+pub struct FailureRecord {
+    count: u64
+    next_at: u64
+    error: str
+}
+
+@derive(std.Json, Copy)
+pub struct LastRun {
+    at: u64
+    entries: u64
+    eligible: u64
+    captured: u64
+    failed: u64
+    published: bool
+    duration_ms: u64
+}
+
+@derive(std.Json)
+pub struct WorkerState {
+    failures: Map<str, FailureRecord> = Map.new()
+    @std.Json(omit_empty) published_hash: Option<str> = Option.None
+    @std.Json(omit_empty) last_run: Option<LastRun> = Option.None
+}
+
+@derive(std.Json)
+struct ExtractRow {
+    subject_id: str
+    file: str
+    fingerprint: str
+    captured_at: u64
+    version: u64
+    present: bool
+    size: u64
+}
+
+@derive(std.Json)
+struct FailureRow {
+    subject_id: str
+    count: u64
+    next_at: u64
+    error: str
+}
+
+fn manifest_path(dir: str) -> str {
+    std.path.join(previews_stage(dir), "manifest.json")
+}
+
+fn state_path(dir: str) -> str {
+    std.path.join(dir, "state.json")
+}
+
+fn load_manifest(dir: str) -> PreviewManifest needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let path = manifest_path(dir)
+    if !(std.sys.Fs.exists(path)?) {
+        return PreviewManifest { version: 0, updated_at: 0, previews: Map.new() }
+    }
+    std.json.decode<PreviewManifest>(std.sys.Fs.read_text(path)?)?
+}
+
+fn load_state(dir: str) -> WorkerState needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let path = state_path(dir)
+    if !(std.sys.Fs.exists(path)?) {
+        return WorkerState { failures: Map.new(), published_hash: Option.None, last_run: Option.None }
+    }
+    std.json.decode<WorkerState>(std.sys.Fs.read_text(path)?)?
+}
+
+fn write_manifest(dir: str, m: PreviewManifest) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+    write_text_atomic(manifest_path(dir), json_pretty(m)?)?
+}
+
+fn write_state(dir: str, s: WorkerState) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError, std.json.Bad } {
+    write_text_atomic(state_path(dir), json_pretty(s)?)?
+}
+
+fn read_pid(dir: str) -> Option<u64> needs { std.sys.Fs } {
+    let path = std.path.join(dir, "worker.pid")
+    let exists = std.sys.Fs.exists(path) ?? false
+    if !exists { return .None }
+    let raw = std.sys.Fs.read_text(path) ?? ""
+    let pid = std.num.parse_u64(raw.trim()) ?? 0
+    if pid == 0 { return .None }
+    .Some(pid)
+}
+
+fn pid_alive(pid: u64) -> bool needs { std.sys.Process } {
+    try { std.sys.Process.kill(pid, 0)?; true } catch { std.os.Errno { .. } => false }
+}
+
+fn running_worker(dir: str) -> Option<u64> needs { std.sys.Fs, std.sys.Process } {
+    let .Some(pid) = read_pid(dir) else { return .None }
+    if pid_alive(pid) { .Some(pid) } else { .None }
+}
+
+fn pass_running(dir: str) -> bool needs { std.sys.Fs, std.sys.Process } {
+    let lock = std.path.join(dir, "run.lock")
+    let exists = std.sys.Fs.exists(lock) ?? false
+    if !exists { return false }
+    let raw = std.sys.Fs.read_text(lock) ?? ""
+    let pid = std.num.parse_u64(raw.trim()) ?? 0
+    if pid == 0 { return false }
+    pid_alive(pid)
+}
+
+fn ensure_not_capturing(dir: str) needs { std.sys.Fs, std.sys.Process } fails { CliError } {
+    if pass_running(dir) {
+        fail CliError { msg: "a capture pass is in progress (run.lock is held); try again when it finishes", code: 1 }
+    }
+}
+
+fn sorted_preview_ids(m: PreviewManifest) -> Vec<str> {
+    let ids = Vec.new<str>()
+    for k in m.previews.keys_view() { ids.push(k.clone()) }
+    ids.sort()
+    ids
+}
+
+fn sorted_failure_ids(s: WorkerState) -> Vec<str> {
+    let ids = Vec.new<str>()
+    for k in s.failures.keys_view() { ids.push(k.clone()) }
+    ids.sort()
+    ids
+}
+
+fn file_referenced(m: PreviewManifest, file: str) -> bool {
+    for k in m.previews.keys_view() {
+        if m.previews.lookup(k) is .Some(v) {
+            if v.file == file { return true }
+        }
+    }
+    false
+}
+
+fn images_dir_exists(dir: str) -> bool needs { std.sys.Fs } {
+    std.sys.Fs.exists(previews_images(dir)) ?? false
+}
+
+fn delete_quiet(path: str) -> bool needs { std.sys.Fs } {
+    try { std.sys.Fs.remove(path)?; true } catch { std.sys.IoError { .. } => false }
+}
+
+priv fn previews_status(dir: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let m = load_manifest(dir)?
+    let s = load_state(dir)?
+    let out = "state dir: $dir\n"
+    let worker = running_worker(dir)
+    if worker is .Some(pid) {
+        out.push("worker: running (pid $pid)\n")
+    } else {
+        out.push("worker: stopped\n")
+    }
+    let paused = std.sys.Fs.exists(std.path.join(dir, "paused"))?
+    out.push("paused: ${if paused { "yes" } else { "no" }}\n")
+    out.push("manifest: v${m.version}, updated ${if m.updated_at > 0u64 { iso_ms(m.updated_at) } else { "never" }}\n")
+    out.push("previews: ${m.previews.len()}\n")
+    let img_count: u64 = 0
+    let img_bytes: u64 = 0
+    if images_dir_exists(dir) {
+        for e in std.sys.Fs.list(previews_images(dir))? {
+            if e.kind is std.sys.FileKind.File {
+                img_count += 1
+                let path = std.path.join(previews_images(dir), e.name)
+                img_bytes += try { std.sys.Fs.stat(path)?.len } catch { std.sys.IoError { .. } => 0u64 }
+            }
+        }
+    }
+    out.push("images on disk: $img_count ($img_bytes bytes)\n")
+    out.push("failures pending: ${s.failures.len()}\n")
+    if s.last_run is .Some(run) {
+        out.push("last run: ${iso_ms(run.at)} — entries ${run.entries}, eligible ${run.eligible}, captured ${run.captured}, failed ${run.failed}, published ${if run.published { "yes" } else { "no" }} (${run.duration_ms}ms)\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    0u8
+}
+
+priv fn previews_list(dir: str, json: bool, missing_only: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let m = load_manifest(dir)?
+    let rows = Vec.new<ExtractRow>()
+    let out = ""
+    for id in sorted_preview_ids(m) {
+        let p = m.previews.lookup(id) ?? PreviewRecord { file: "", fingerprint: "", captured_at: 0, version: 0 }
+        let path = std.path.join(previews_images(dir), p.file)
+        let present = std.sys.Fs.exists(path)?
+        let size: u64 = if present { (std.sys.Fs.stat(path)?).len } else { 0u64 }
+        if missing_only && present { continue }
+        rows.push(ExtractRow {
+            subject_id: id.clone(), file: p.file.clone(), fingerprint: p.fingerprint.clone(),
+            captured_at: p.captured_at, version: p.version, present, size,
+        })
+        if !json {
+            let mark = if present { "${size} B" } else { "MISSING" }
+            out.push("$id  v${p.version}  ${iso_ms(p.captured_at)}  $mark  ${p.file}\n")
+        }
+    }
+    if json {
+        std.sys.Stdio.write_out(json_pretty(rows)?)?
+    } else {
+        if rows.is_empty() { out.push("no previews\n") }
+        std.sys.Stdio.write_out(out)?
+    }
+    0u8
+}
+
+priv fn previews_failures(dir: str, json: bool) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let s = load_state(dir)?
+    let rows = Vec.new<FailureRow>()
+    let out = ""
+    for id in sorted_failure_ids(s) {
+        let f = s.failures.lookup(id) ?? FailureRecord { count: 0, next_at: 0, error: "" }
+        rows.push(FailureRow { subject_id: id.clone(), count: f.count, next_at: f.next_at, error: f.error.clone() })
+        if !json {
+            out.push("$id  x${f.count}  next retry ${iso_ms(f.next_at)}\n")
+            out.push("  ${f.error}\n")
+        }
+    }
+    if json {
+        std.sys.Stdio.write_out(json_pretty(rows)?)?
+    } else {
+        if rows.is_empty() { out.push("no failures\n") }
+        std.sys.Stdio.write_out(out)?
+    }
+    0u8
+}
+
+priv fn previews_retry(dir: str, ids: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    ensure_not_capturing(dir)?
+    let s = load_state(dir)?
+    let out = ""
+    let removed: u64 = 0
+    if ids.is_empty() {
+        removed = s.failures.len()
+        if removed > 0 {
+            s.failures.clear()
+        }
+    } else {
+        for id in ids {
+            if s.failures.shift_remove(id) is .Some(_) {
+                removed += 1
+                out.push("cleared failure $id\n")
+            } else {
+                out.push("no failure for $id\n")
+            }
+        }
+    }
+    if removed > 0 {
+        write_state(dir, s)?
+        if ids.is_empty() { out.push("cleared $removed failure(s)\n") }
+    } else if ids.is_empty() {
+        out.push("no failures to clear\n")
+    }
+    std.sys.Stdio.write_out(out)?
+    if removed > 0 || ids.is_empty() { 0u8 } else { 1u8 }
+}
+
+priv fn previews_remove(dir: str, ids: Vec<str>) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    if ids.is_empty() {
+        fail CliError { msg: "usage: better-atlas-data previews remove <SUBJECT_ID>...", code: 2 }
+    }
+    ensure_not_capturing(dir)?
+    let m = load_manifest(dir)?
+    let files = Vec.new<str>()
+    let out = ""
+    let removed: u64 = 0
+    for id in ids {
+        if m.previews.shift_remove(id) is .Some(rec) {
+            removed += 1
+            out.push("removed $id (${rec.file})\n")
+            if !file_referenced(m, rec.file) { files.push(rec.file) }
+        } else {
+            out.push("not in manifest: $id\n")
+        }
+    }
+    if removed > 0 {
+        m.version += 1
+        m.updated_at = now_ms()
+        write_manifest(dir, m)?
+        for file in files {
+            let path = std.path.join(previews_images(dir), file)
+            let _ = delete_quiet(path)
+        }
+    }
+    std.sys.Stdio.write_out(out)?
+    if removed > 0 { 0u8 } else { 1u8 }
+}
+
+priv fn previews_prune(dir: str) -> u8 needs { std.sys.Fs, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    ensure_not_capturing(dir)?
+    let m = load_manifest(dir)?
+    let keep = Set.new<str>()
+    for k in m.previews.keys_view() {
+        if m.previews.lookup(k) is .Some(v) { let _ = keep.insert(v.file) }
+    }
+    let out = ""
+    let removed: u64 = 0
+    if images_dir_exists(dir) {
+        for e in std.sys.Fs.list(previews_images(dir))? {
+            if e.kind is std.sys.FileKind.File && !keep.contains(e.name) {
+                let path = std.path.join(previews_images(dir), e.name)
+                if delete_quiet(path) {
+                    removed += 1
+                    out.push("deleted ${e.name}\n")
+                }
+            }
+        }
+    }
+    out.push("pruned $removed orphan image(s)\n")
+    std.sys.Stdio.write_out(out)?
+    0u8
+}
+
+priv fn previews_check(dir: str) -> u8 needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad } {
+    let m = load_manifest(dir)?
+    let referenced = Set.new<str>()
+    let out = ""
+    let missing: u64 = 0
+    let tiny: u64 = 0
+    for id in sorted_preview_ids(m) {
+        let p = m.previews.lookup(id) ?? PreviewRecord { file: "", fingerprint: "", captured_at: 0, version: 0 }
+        let _ = referenced.insert(p.file.clone())
+        let path = std.path.join(previews_images(dir), p.file)
+        if !(std.sys.Fs.exists(path)?) {
+            missing += 1
+            out.push("missing image: $id -> ${p.file}\n")
+            continue
+        }
+        let size = (std.sys.Fs.stat(path)?).len
+        if size < 1500u64 {
+            tiny += 1
+            out.push("tiny image: $id -> ${p.file} ($size bytes)\n")
+        }
+    }
+    let orphans: u64 = 0
+    let total_files: u64 = 0
+    if images_dir_exists(dir) {
+        for e in std.sys.Fs.list(previews_images(dir))? {
+            if e.kind is std.sys.FileKind.File {
+                total_files += 1
+                if !referenced.contains(e.name) {
+                    orphans += 1
+                    out.push("orphan image: ${e.name}\n")
+                }
+            }
+        }
+    }
+    let problems = missing + tiny + orphans
+    if problems == 0u64 {
+        out.push("ok: ${m.previews.len()} previews, $total_files images on disk\n")
+        std.sys.Stdio.write_out(out)?
+        0u8
+    } else {
+        out.push("problems: $missing missing, $tiny tiny, $orphans orphan\n")
+        std.sys.Stdio.write_out(out)?
+        1u8
+    }
+}
+
+priv fn previews_publish(dir: str) -> u8 needs { std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let key = std.sys.Env.var("PREVIEWS_KEY") ?? "better-atlas-previews"
+    let stage = previews_stage(dir)
+    let cmd = std.sys.command(fdev_bin())
+    cmd.args = ["website", "update", "--key", key, stage]
+    let res = try { std.sys.Process.run(cmd)? } catch {
+        std.sys.Nonzero { output } => {
+            std.sys.Stdio.write_out(output.stdout)?
+            if !output.stderr.is_empty() { std.sys.Stdio.eprintln(output.stderr) }
+            return 1u8
+        },
+        _ => ?,
+    }
+    if !res.stdout.is_empty() { std.sys.Stdio.write_out(res.stdout)? }
+    if !res.stderr.is_empty() { std.sys.Stdio.eprintln(res.stderr) }
+    0u8
+}

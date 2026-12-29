@@ -1,0 +1,57 @@
+namespace atlas_data
+
+const TEST_KEY: str = "2zqgdLU9hpajqS5W1CWkRLoqCoUnLSt3YGNCaig6LGBbyQWZip"
+const TEST_HEX: str = "0707070707070707070707070707070707070707070707070707070707070707"
+const TEST_OWNER: str = "ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c"
+
+test "base58 recovery key decodes and re-encodes" {
+    let raw = b58_decode(TEST_KEY) ?? Vec.new<u8>()
+    assert raw.len() == 37u64
+    assert raw[0] == 1u8
+    assert b58_encode(raw.view_of()) == TEST_KEY
+    let seed = parse_secret(TEST_KEY)?
+    assert seed.len() == 32u64
+    assert seed[0] == 7u8
+}
+
+test "hex secret and bad keys" {
+    let seed = parse_secret(TEST_HEX)?
+    assert seed.len() == 32u64
+    assert seed[31] == 7u8
+    let bad = try { let _ = parse_secret("not-a-key")?; false } catch { CliError { .. } => true }
+    assert bad
+    let badChecksum = try { let _ = parse_secret("2zqgdLU9hpajqS5W1CWkRLoqCoUnLSt3YGNCaig6LGBbyQWZia")?; false } catch { CliError { .. } => true }
+    assert badChecksum
+}
+
+test "signed bookmark state matches the web app canonical bytes" {
+    let seed = parse_secret(TEST_KEY)?
+    let pubkey = std.crypto.ed25519_public_slice(seed.view_of())
+    assert std.enc.hex_32(pubkey) == TEST_OWNER
+    let ctx = BookmarkCtx { seed, pubkey, owner: TEST_OWNER, contract_id: "" }
+    let items = [SavedItem { id: "a", saved_at: 1u64 }, SavedItem { id: "b\"x\\y", saved_at: 2u64 }]
+    let state = sign_state(ctx, 1u64, items)
+    assert state == "{\"version\":1,\"owner\":\"ea4a6c63e29c520abef5507b132ec5f9954776aebebe7b92421eea691446d22c\",\"items\":[{\"id\":\"a\",\"saved_at\":1},{\"id\":\"b\\\"x\\\\y\",\"saved_at\":2}],\"signature\":\"a2500477d8cbc3aa090996ead13e5446e47fe66167eab22965c6a934df7f6cf9bce8c92cdf79defe2ee244ea012239192ab0ba6ec8d68a3ddcdbf557ba30be0e\"}"
+}
+
+test "sort_items orders by id bytes" {
+    let items = Vec.new<SavedItem>()
+    items.push(SavedItem { id: "b", saved_at: 2u64 })
+    items.push(SavedItem { id: "a", saved_at: 1u64 })
+    let sorted = sort_items(items)
+    assert sorted.len() == 2u64
+    assert sorted[0].id == "a"
+    assert sorted[1].id == "b"
+}
+
+test "preview manifest sorts ids and tracks referenced files" {
+    let m = PreviewManifest { version: 1u64, updated_at: 0u64, previews: Map.new() }
+    m.previews.insert("b", PreviewRecord { file: "b.jpg", fingerprint: "f2", captured_at: 2u64, version: 1u64 })
+    m.previews.insert("a", PreviewRecord { file: "a.jpg", fingerprint: "f1", captured_at: 1u64, version: 1u64 })
+    let ids = sorted_preview_ids(m)
+    assert ids.len() == 2u64
+    assert ids[0] == "a"
+    assert ids[1] == "b"
+    assert file_referenced(m, "a.jpg")
+    assert !file_referenced(m, "missing.jpg")
+}

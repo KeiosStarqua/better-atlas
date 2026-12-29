@@ -49,6 +49,31 @@ Environment variables:
 - `VITE_NODE` — dev-only node `host:port` (default `127.0.0.1:7509`).
 - `VITE_ATLAS_INDEX_ID` — optional explicit index contract id baked at build time. Normally unset so the pointer contract is resolved at runtime. `src/lib/atlas.ts`'s `ATLAS_FALLBACK_INDEX_ID` is the last-resort fallback (`2fX8DTqY59Gi4DhUNUF5WuoKwk9vDQStM4ibaP5wqqCt` at the time of writing).
 
+## Data CLI (Blood)
+
+`tools/better-atlas-data` is a [Blood](https://github.com/anomalyco/blood) CLI (`blood 0.0.25`) for your own previews data and bookmarks. Run it from the repo root through `just`:
+
+```bash
+just data previews status
+just data previews check                 # missing/tiny/orphan images, exits 1 on problems
+just data previews list --missing --json
+just data previews failures --json
+just data previews retry [SUBJECT_ID...] # clear failure backoff so the next pass retries
+just data previews remove SUBJECT_ID...  # drop preview(s) from manifest + delete images
+just data previews prune                 # delete images not referenced by manifest
+just data previews publish               # fdev website update --key "$PREVIEWS_KEY" stage
+
+# Saved page -> export the recovery key; keep it in the env (or pass --key)
+export BETTER_ATLAS_BOOKMARK_KEY='<base58 recovery key>'
+just data bookmarks list --json
+just data bookmarks add 'https://example.com/'
+just data bookmarks remove 'https://example.com/'
+```
+
+- Preview mutations refuse while a capture pass holds `run.lock`; manifest writes are atomic and bump `version`/`updated_at`. After a local change, the next worker pass republishes the previews contract (or run `previews publish` immediately). Env overrides: `PREVIEWS_STATE_DIR`, `PREVIEWS_KEY`.
+- Bookmarks accept the base58 recovery key or the 64-char hex secret, not the 24-word phrase. `bookmarks add/remove` verify the fetched state signature, bump the version, re-sign canonical JSON and push with `fdev execute update ... --as-state`. The contract id is derived from `src/contracts/bookmarks-contract.wasm` (override with `--wasm` or `BOOKMARKS_WASM`) and `fdev` is used for node access (override with `FDEV`).
+- Build/tests: `cd tools/better-atlas-data && blood test && blood check && blood lint && blood build atlas_data.main -o bin/better-atlas-data`.
+
 ## Publish / update on Freenet
 
 The published contract was created with `fdev website init better-atlas` (key saved outside the repo at `~/.config/freenet/website-keys/better-atlas.toml` — **back it up**; losing it means the contract can never be updated). The archive contains `index.html` and `assets/` at its root.

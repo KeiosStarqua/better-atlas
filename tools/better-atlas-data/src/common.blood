@@ -1,0 +1,44 @@
+namespace atlas_data
+
+pub struct CliError { msg: str, code: u8 }
+
+priv fn iso_ms(ms: u64) -> str {
+    let ts = std.time.Timestamp { ns: ms.to_i64() * 1_000_000i64 }
+    std.time.format_rfc3339(ts)
+}
+
+priv fn now_ms() -> u64 needs { std.sys.Clock } {
+    let ns = std.sys.Clock.wall().ns
+    std.num.max(ns, 0i64).to_u64() / 1_000_000u64
+}
+
+priv fn write_text_atomic(path: str, text: str) needs { std.sys.Fs, std.sys.Process } fails { std.sys.IoError } {
+    let tmp = "$path.tmp.${std.sys.Process.pid()}"
+    std.sys.write_text(tmp, text)?
+    std.sys.Fs.rename(tmp, path)?
+}
+
+priv fn json_pretty<T: std.Json>(value: T) -> str fails { std.json.Bad } {
+    let raw = std.json.encode(value)
+    "${std.json.format_pretty(raw)?}\n"
+}
+
+priv fn previews_dir() -> str needs { std.sys.Env } {
+    if std.sys.Env.var("PREVIEWS_STATE_DIR") is .Some(v) && !v.is_empty() {
+        return v
+    }
+    let home = std.sys.Env.var("HOME") ?? "."
+    "$home/.local/state/better-atlas-previews"
+}
+
+priv fn previews_stage(dir: str) -> str {
+    std.path.join(dir, "stage")
+}
+
+priv fn previews_images(dir: str) -> str {
+    std.path.join(previews_stage(dir), "p")
+}
+
+priv fn fdev_bin() -> str needs { std.sys.Env } {
+    std.sys.Env.var("FDEV") ?? "fdev"
+}

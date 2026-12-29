@@ -1,0 +1,294 @@
+namespace atlas_data
+
+const B58_ALPHABET: str = "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz"
+
+@derive(std.Json)
+pub struct SavedItem {
+    id: str
+    saved_at: u64
+}
+
+@derive(std.Json)
+pub struct SignedState {
+    version: u64
+    owner: str
+    items: Vec<SavedItem>
+    signature: str
+}
+
+@derive(std.Json)
+struct BookmarksOut {
+    contract_id: str
+    version: u64
+    owner: str
+    items: Vec<SavedItem>
+}
+
+pub struct BookmarkCtx {
+    seed: Vec<u8>
+    pubkey: [u8; 32]
+    owner: str
+    contract_id: str
+}
+
+fn b58_encode(bytes: [u8]) -> str {
+    let zeros: u64 = 0
+    while zeros < bytes.len() && bytes[zeros] == 0u8 { zeros += 1 }
+    let digits = Vec.new<u8>()
+    for i in 0..bytes.len() {
+        let carry: u32 = bytes[i].to_u32()
+        for j in 0..digits.len() {
+            let val: u32 = digits[j].to_u32() * 256u32 + carry
+            let _old = digits.replace(j, (val % 58u32).to_u8()) ?? 0u8
+            carry = val / 58u32
+        }
+        while carry > 0u32 {
+            digits.push((carry % 58u32).to_u8())
+            carry = carry / 58u32
+        }
+    }
+    let out = std.bytes.Bytes.new()
+    for _ in 0..zeros { out.push_byte('1') }
+    for i in 0..digits.len() {
+        out.push_byte(B58_ALPHABET.byte(digits[digits.len() - 1 - i].to_u64()))
+    }
+    out.to_str() ?? ""
+}
+
+fn b58_value(c: u8) -> Option<u32> {
+    for i in 0..58u64 {
+        if B58_ALPHABET.byte(i) == c { return .Some(i.to_u32()) }
+    }
+    Option.None
+}
+
+fn b58_decode(s: str) -> Option<Vec<u8>> {
+    let zeros: u64 = 0
+    while zeros < s.len() && s.byte(zeros) == 49u8 { zeros += 1 }
+    let bytes = Vec.new<u8>()
+    for i in 0..s.len() {
+        let .Some(digit) = b58_value(s.byte(i)) else { return Option.None }
+        let carry: u32 = digit
+        for j in 0..bytes.len() {
+            let val: u32 = bytes[j].to_u32() * 58u32 + carry
+            let _old = bytes.replace(j, (val % 256u32).to_u8()) ?? 0u8
+            carry = val / 256u32
+        }
+        while carry > 0u32 {
+            bytes.push((carry % 256u32).to_u8())
+            carry = carry / 256u32
+        }
+    }
+    let out = Vec.new<u8>()
+    for _ in 0..zeros { out.push(0u8) }
+    for i in 0..bytes.len() { out.push(bytes[bytes.len() - 1 - i]) }
+    Option.Some(out)
+}
+
+fn parse_secret(text: str) -> Vec<u8> fails { CliError } {
+    let value = text.trim()
+    if value.is_empty() {
+        fail CliError { msg: "bookmark key is empty", code: 2 }
+    }
+    if value.contains(" ") {
+        fail CliError { msg: "pass the base58 recovery key (or 64-char hex secret), not the word phrase", code: 2 }
+    }
+    if value.len() == 64u64 {
+        let hex = try { std.enc.hex_decode_vec(value)? } catch {
+            std.Malformed { .. } => Vec.new<u8>()
+        }
+        if hex.len() == 32u64 { return hex }
+    }
+    let .Some(raw) = b58_decode(value) else {
+        fail CliError { msg: "bookmark recovery key is not valid base58", code: 2 }
+    }
+    if raw.len() != 37u64 || raw[0] != 1u8 {
+        fail CliError { msg: "bookmark recovery key is invalid (expected 37 bytes with version prefix 1)", code: 2 }
+    }
+    let payload = Vec.new<u8>()
+    for i in 0..33u64 { payload.push(raw[i]) }
+    let checksum = std.hash.blake3(payload)
+    for i in 0..4u64 {
+        if checksum[i] != raw[33 + i] {
+            fail CliError { msg: "bookmark recovery key checksum does not match", code: 2 }
+        }
+    }
+    let seed = Vec.new<u8>()
+    for i in 1..33u64 { seed.push(raw[i]) }
+    seed
+}
+
+fn wasm_path(override: Option<str>) -> str needs { std.sys.Env } {
+    if override is .Some(p) && !p.is_empty() { return p.clone() }
+    if std.sys.Env.var("BOOKMARKS_WASM") is .Some(p) && !p.is_empty() { return p }
+    "src/contracts/bookmarks-contract.wasm"
+}
+
+priv fn make_ctx(key_text: str, wasm_override: Option<str>) -> BookmarkCtx needs { std.sys.Fs, std.sys.Env } fails { std.sys.IoError, CliError } {
+    let seed = parse_secret(key_text)?
+    let wasm = std.sys.Fs.read(wasm_path(wasm_override))?
+    let code_hash = std.hash.blake3(wasm.view_of())
+    let pubkey = std.crypto.ed25519_public_slice(seed.view_of())
+    let owner = std.enc.hex_32(pubkey)
+    let cat = std.bytes.Bytes.new()
+    cat.push_bytes(code_hash)
+    cat.push_bytes(pubkey)
+    let instance = std.hash.blake3(cat.view_of())
+    BookmarkCtx { seed, pubkey, owner, contract_id: b58_encode(instance) }
+}
+
+fn payload_json(version: u64, owner: str, items: [SavedItem]) -> str {
+    let s = "{\"version\":$version,\"owner\":\"$owner\",\"items\":["
+    for i in 0..items.len() {
+        if i > 0u64 { s.push(",") }
+        let it = items[i]
+        s.push("{\"id\":${std.json.encode(it.id)},\"saved_at\":${it.saved_at}}")
+    }
+    s.push("]}")
+    s
+}
+
+fn sign_state(ctx: BookmarkCtx, version: u64, items: [SavedItem]) -> str {
+    let payload = payload_json(version, ctx.owner, items)
+    let sig = std.crypto.ed25519_sign_slice(ctx.seed.view_of(), std.bytes.of_str(payload))
+    let sig_hex = std.enc.hex_str(sig)
+    "${payload[0..payload.len() - 1]},\"signature\":\"$sig_hex\"}"
+}
+
+fn sort_items(items: Vec<SavedItem>) -> Vec<SavedItem> {
+    let out = Vec.new<SavedItem>()
+    for item in items {
+        let pos = out.len()
+        for k in 0..out.len() {
+            if out[k].id > item.id {
+                pos = k
+                break
+            }
+        }
+        out.insert(pos, item.clone()) ?? ()
+    }
+    out
+}
+
+fn tmp_path(ctx: BookmarkCtx, tag: str) -> str needs { std.sys.Env, std.sys.Process } {
+    let base = std.sys.Env.var("TMPDIR") ?? "/tmp"
+    std.path.join(base, "better-atlas-${tag}-${ctx.contract_id}-${std.sys.Process.pid()}.json")
+}
+
+fn run_cmd(cmd: std.sys.Command) -> bool needs { std.sys.Process } fails { std.sys.IoError } {
+    try { std.sys.Process.run(cmd)?; true } catch {
+        std.sys.Nonzero { .. } => false,
+        _ => ?,
+    }
+}
+
+fn fetch_state(ctx: BookmarkCtx) -> Option<SignedState> needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    let tmp = tmp_path(ctx, "get")
+    let cmd = std.sys.command(fdev_bin())
+    cmd.args = ["execute", "get", ctx.contract_id.clone(), "-o", tmp.clone()]
+    let ok = run_cmd(cmd)?
+    if !ok {
+        let _ = delete_quiet(tmp)
+        fail CliError { msg: "fdev could not fetch bookmark contract ${ctx.contract_id}; is the local Freenet node running and does the contract exist?", code: 1 }
+    }
+    let exists = std.sys.Fs.exists(tmp)?
+    if !exists {
+        fail CliError { msg: "fdev reported success but wrote no state for ${ctx.contract_id}", code: 1 }
+    }
+    let text = std.sys.Fs.read_text(tmp)?
+    let _ = delete_quiet(tmp)
+    let state = std.json.decode<SignedState>(text)?
+    if state.owner != ctx.owner {
+        fail CliError { msg: "bookmark state belongs to a different owner key", code: 1 }
+    }
+    let payload = payload_json(state.version, state.owner, state.items.view_of())
+    let sig = try { std.enc.hex_decode_vec(state.signature)? } catch {
+        std.Malformed { .. } => fail CliError { msg: "bookmark signature is not valid hex", code: 1 }
+    }
+    let check = std.crypto.ed25519_verify_bytes(ctx.pubkey, std.bytes.of_str(payload), sig.view_of())
+    if check is .Invalid {
+        fail CliError { msg: "bookmark state signature is invalid; refusing to touch it", code: 1 }
+    }
+    Option.Some(state)
+}
+
+fn push_state(ctx: BookmarkCtx, state_json: str) needs { std.sys.Fs, std.sys.Env, std.sys.Process } fails { std.sys.IoError, CliError } {
+    let tmp = tmp_path(ctx, "update")
+    std.sys.write_text(tmp, state_json)?
+    let cmd = std.sys.command(fdev_bin())
+    cmd.args = ["execute", "update", ctx.contract_id.clone(), tmp.clone(), "--as-state"]
+    let result = try { std.sys.Process.run(cmd)? } catch {
+        std.sys.Nonzero { output } => {
+            let _ = delete_quiet(tmp)
+            let detail = if !output.stderr.is_empty() { output.stderr } else { output.stdout }
+            fail CliError { msg: "fdev update failed: ${detail.trim()}", code: 1 }
+        },
+        _ => ?,
+    }
+    let _ = delete_quiet(tmp)
+    let _ = result
+}
+
+priv fn bookmarks_list(ctx: BookmarkCtx, json: bool) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    let .Some(state) = fetch_state(ctx)? else {
+        fail CliError { msg: "no bookmark state on the node for contract ${ctx.contract_id}; open the Saved page once to create it", code: 1 }
+    }
+    if json {
+        let out = BookmarksOut { contract_id: ctx.contract_id.clone(), version: state.version, owner: state.owner.clone(), items: state.items }
+        std.sys.Stdio.write_out(json_pretty(out)?)?
+    } else {
+        let out = "contract: ${ctx.contract_id}\nowner: ${ctx.owner}\nversion: ${state.version}\nitems: ${state.items.len()}\n"
+        for item in state.items {
+            out.push("  ${iso_ms(item.saved_at)}  ${item.id}\n")
+        }
+        std.sys.Stdio.write_out(out)?
+    }
+    0u8
+}
+
+priv fn bookmarks_add(ctx: BookmarkCtx, id: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    let value = id.trim()
+    if value.is_empty() { fail CliError { msg: "saved item id is empty", code: 2 } }
+    if std.bytes.of_str(value).len() > 256u64 {
+        fail CliError { msg: "saved item id is longer than 256 bytes", code: 2 }
+    }
+    let .Some(state) = fetch_state(ctx)? else {
+        fail CliError { msg: "no bookmark state on the node for contract ${ctx.contract_id}; open the Saved page once to create it", code: 1 }
+    }
+    let items = state.items
+    for item in items {
+        if item.id == value {
+            std.sys.Stdio.write_out("already saved: $value\n")?
+            return 0u8
+        }
+    }
+    items.push(SavedItem { id: value.clone(), saved_at: now_ms() })
+    let sorted = sort_items(items)
+    let next_version = state.version + 1u64
+    let state_json = sign_state(ctx, next_version, sorted.view_of())
+    push_state(ctx, state_json)?
+    std.sys.Stdio.write_out("added $value (version $next_version)\n")?
+    0u8
+}
+
+priv fn bookmarks_remove(ctx: BookmarkCtx, id: str) -> u8 needs { std.sys.Fs, std.sys.Env, std.sys.Process, std.sys.Stdio } fails { std.sys.IoError, std.Malformed, std.json.Bad, CliError } {
+    let value = id.trim()
+    if value.is_empty() { fail CliError { msg: "saved item id is empty", code: 2 } }
+    let .Some(state) = fetch_state(ctx)? else {
+        fail CliError { msg: "no bookmark state on the node for contract ${ctx.contract_id}; open the Saved page once to create it", code: 1 }
+    }
+    let items = Vec.new<SavedItem>()
+    let found = false
+    for item in state.items {
+        if item.id == value { found = true } else { items.push(item.clone()) }
+    }
+    if !found {
+        std.sys.Stdio.write_out("not saved: $value\n")?
+        return 1u8
+    }
+    let next_version = state.version + 1u64
+    let state_json = sign_state(ctx, next_version, items.view_of())
+    push_state(ctx, state_json)?
+    std.sys.Stdio.write_out("removed $value (version $next_version)\n")?
+    0u8
+}
