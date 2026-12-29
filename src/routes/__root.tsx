@@ -1,5 +1,7 @@
-import { HeadContent, Link, Outlet, ScriptOnce, Scripts, createRootRoute } from '@tanstack/react-router'
+import { useEffect } from 'react'
+import { HeadContent, Link, Outlet, ScriptOnce, Scripts, createRootRoute, useRouter } from '@tanstack/react-router'
 import { Shell } from '#/components/Shell'
+import { fixRenderedHrefs } from '#/lib/app-history'
 import { AtlasProvider, ClicksProvider, PreferencesProvider } from '#/lib/store'
 import appCss from '../styles.css?url'
 
@@ -47,6 +49,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 }
 
 function RootComponent() {
+  const router = useRouter()
+  useEffect(() => {
+    const fix = () => fixRenderedHrefs(document, router.history.createHref)
+    fix()
+    return router.subscribe('onResolved', fix)
+  }, [router])
   return (
     <PreferencesProvider>
       <AtlasProvider>

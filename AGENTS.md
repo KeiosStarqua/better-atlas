@@ -114,6 +114,13 @@
 
 ## Routes (Keios, 2026-12-27)
 
+- Internal `<Link>` hrefs must be full hash URLs at the current contract path
+  (`/v1/contract/web/<id>/#/saved`) rather than bare `/saved` (which resolves to
+  `http://host/saved` outside the app). `createAppHashHistory` + `fixRenderedHrefs`
+  (`src/lib/app-history.ts`, used in `router.tsx` / `__root.tsx`) add the clean contract
+  base (gateway `?__sandbox=1` stripped) and rewrite prerendered SSR link hrefs after
+  hydration (TanStack Link leaves stale SSR attrs). Entry detail `Copy link` also strips
+  gateway params.
 - Every page has its own route and all filter state lives in the URL (hash history): `/`, `/search`,
   `/kind/$kind`, `/app/$app`, `/tag/$tag`, `/featured` (all render `ExplorePage`), plus `/collections`,
   `/saved`, `/about`, `/entry/$id`. Query params: `q kind app tags featured live adult sort view show`.

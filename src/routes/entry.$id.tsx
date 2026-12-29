@@ -37,6 +37,7 @@ import {
   kindLabel,
   passesSafeSearch,
   resolveLocator,
+  stripGatewayParams,
 } from '#/lib/atlas'
 import {
   formatDate,
@@ -122,7 +123,7 @@ function EntryDetail() {
   const external = isExternalLocator(entry.locator)
   const openCount = counts ? (counts.get(entry.subject_id) ?? 0) : undefined
   const isSaved = saved.has(entry.subject_id)
-  const shareUrl = typeof window !== 'undefined' ? window.location.href : ''
+  const shareUrl = typeof window !== 'undefined' ? stripGatewayParams(window.location.href) : ''
 
   return (
     <div className="animate-fade-up">

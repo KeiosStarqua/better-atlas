@@ -1,8 +1,8 @@
 import {
-  createHashHistory,
   createMemoryHistory,
   createRouter as createTanStackRouter,
 } from '@tanstack/react-router'
+import { createAppHashHistory } from './lib/app-history'
 import { incomingSearch } from './lib/collections'
 import {
   exploreHash,
@@ -55,7 +55,7 @@ export function getRouter() {
     history:
       typeof window === 'undefined'
         ? createMemoryHistory({ initialEntries: ['/'] })
-        : createHashHistory(),
+        : createAppHashHistory(),
     scrollRestoration: true,
     defaultPreload: 'intent',
     defaultPreloadStaleTime: 0,
