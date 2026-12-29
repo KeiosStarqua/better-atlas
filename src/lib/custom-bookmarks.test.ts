@@ -24,6 +24,27 @@ describe('custom bookmarks', () => {
     expect(bookmark.detail).toBe('/sub/page?x=1#top')
   })
 
+  test('supports Freenet hash routes and drops gateway params', () => {
+    const route = customBookmarkFromInput(
+      `http://127.0.0.1:7509/v1/contract/web/${CONTRACT}/#/tools/json-to-yaml`,
+    )
+    expect(route.href).toBe(`/v1/contract/web/${CONTRACT}/#/tools/json-to-yaml`)
+    expect(route.detail).toBe('/#/tools/json-to-yaml')
+    expect(parseCustomBookmark(route.id)).toEqual(route)
+
+    const sandboxed = customBookmarkFromInput(
+      `http://127.0.0.1:7509/v1/contract/web/${CONTRACT}/?__sandbox=1#/category/office`,
+    )
+    expect(sandboxed.href).toBe(`/v1/contract/web/${CONTRACT}/#/category/office`)
+    expect(sandboxed.detail).toBe('/#/category/office')
+    expect(parseCustomBookmark(sandboxed.id)).toEqual(sandboxed)
+
+    const relative = customBookmarkFromInput(
+      `/v1/contract/web/${CONTRACT}/?x=1&__sandbox=1#/category/office`,
+    )
+    expect(relative.href).toBe(`/v1/contract/web/${CONTRACT}/?x=1#/category/office`)
+  })
+
   test('keeps external http(s) URLs as links', () => {
     const bookmark = customBookmarkFromInput('https://example.com/a?b=1')
     expect(bookmark.kind).toBe('external')

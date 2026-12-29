@@ -99,7 +99,7 @@ export function customBookmarkFromInput(raw: string): CustomBookmark {
     }
     const parsed = parseFreenetPath(url.pathname)
     if (!parsed) throw new Error('Enter a valid contract id or URL')
-    href = `${freenetHref(parsed.contractId, parsed.suffix)}${url.search}${url.hash}`
+    href = freenetHref(parsed.contractId, `${parsed.suffix}${url.search}${url.hash}`)
   } else {
     let url: URL
     try {
@@ -112,7 +112,7 @@ export function customBookmarkFromInput(raw: string): CustomBookmark {
     }
     const parsed = parseFreenetPath(url.pathname)
     if (parsed) {
-      href = `${freenetHref(parsed.contractId, parsed.suffix)}${url.search}${url.hash}`
+      href = freenetHref(parsed.contractId, `${parsed.suffix}${url.search}${url.hash}`)
     } else {
       href = url.href
     }

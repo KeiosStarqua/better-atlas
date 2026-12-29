@@ -72,8 +72,11 @@
 - Saved page has a paste field for a Freenet contract id or HTTP(S) URL that is not in Atlas.
   `src/lib/custom-bookmarks.ts` encodes the target as a `url:`-prefixed bookmark id (so the signed
   bookmark contract needs no change), normalizes gateway `/v1/contract/web/<id>/…` URLs to relative
-  gateway paths, rejects non-http(s) schemes and ids over 256 bytes. `parseCustomBookmark` decodes
-  stored ids for the "Saved links" cards (no previews, no Atlas search/safe-search filtering).
+  gateway paths, rejects non-http(s) schemes and ids over 256 bytes. Hash routes from Freenet SPA
+  apps (`#/tools/json-to-yaml`, `#/category/office`) are kept; gateway-internal `?__sandbox=1` /
+  `authToken` params are stripped while other query params stay (`stripGatewayParams` in
+  `src/lib/atlas.ts`, also applied by `resolveLocator`/`contractWebHref`). `parseCustomBookmark`
+  decodes stored ids for the "Saved links" cards (no previews, no Atlas search/safe-search filtering).
 
 ## Saved bookmarks contract (Keios, 2026-12-27)
 

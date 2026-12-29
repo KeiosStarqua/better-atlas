@@ -105,4 +105,26 @@ describe('locator resolution', () => {
     ).toBe('/v1/contract/web/X/#CRAJo2T4Hr')
     expect(resolveLocator(app, {})).toBeNull()
   })
+
+  test('preserves hash routes and strips gateway query params', () => {
+    const id = 'BP3p6XY4WbrFdQ22iBigvNwQHicwxyo7aLxU632JFAs5'
+    const route = entry({
+      locator: { Freenet: { contract_id: id, path: '#/tools/json-to-yaml' } },
+    })
+    expect(resolveLocator(route.locator, {})).toBe(
+      `/v1/contract/web/${id}/#/tools/json-to-yaml`,
+    )
+    const sandboxed = entry({
+      locator: { Freenet: { contract_id: id, path: '/?__sandbox=1#/category/office' } },
+    })
+    expect(resolveLocator(sandboxed.locator, {})).toBe(
+      `/v1/contract/web/${id}/#/category/office`,
+    )
+    const withQuery = entry({
+      locator: { Freenet: { contract_id: id, path: '/?x=1&__sandbox=1&authToken=t#/tools' } },
+    })
+    expect(resolveLocator(withQuery.locator, {})).toBe(
+      `/v1/contract/web/${id}/?x=1#/tools`,
+    )
+  })
 })

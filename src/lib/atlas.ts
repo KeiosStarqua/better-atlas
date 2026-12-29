@@ -124,10 +124,27 @@ export function decodeAtlasState(bytes: Uint8Array): AtlasSnapshot {
   }
 }
 
+const GATEWAY_PARAMS = ['__sandbox', 'authToken']
+
+/** Drop gateway-internal query params while keeping app params and hash routes. */
+export function stripGatewayParams(href: string): string {
+  const hashIndex = href.indexOf('#')
+  const beforeHash = hashIndex === -1 ? href : href.slice(0, hashIndex)
+  const hash = hashIndex === -1 ? '' : href.slice(hashIndex)
+  const queryIndex = beforeHash.indexOf('?')
+  if (queryIndex === -1) return href
+  const params = new URLSearchParams(beforeHash.slice(queryIndex + 1))
+  for (const key of GATEWAY_PARAMS) params.delete(key)
+  const query = params.toString()
+  return `${beforeHash.slice(0, queryIndex)}${query ? `?${query}` : ''}${hash}`
+}
+
 /** Contract web URL helper, mirroring atlas_common::contract_web_href. */
 export function contractWebHref(contractId: string, suffix: string): string {
-  if (suffix.startsWith('/')) return `/v1/contract/web/${contractId}${suffix}`
-  return `/v1/contract/web/${contractId}/${suffix}`
+  const href = suffix.startsWith('/')
+    ? `/v1/contract/web/${contractId}${suffix}`
+    : `/v1/contract/web/${contractId}/${suffix}`
+  return stripGatewayParams(href)
 }
 
 export function resolveLocator(
