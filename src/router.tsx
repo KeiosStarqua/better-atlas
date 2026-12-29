@@ -3,6 +3,7 @@ import {
   createRouter as createTanStackRouter,
 } from '@tanstack/react-router'
 import { createAppHashHistory } from './lib/app-history'
+import { stripGatewayParams } from './lib/atlas'
 import { incomingSearch } from './lib/collections'
 import {
   exploreHash,
@@ -22,7 +23,19 @@ function consumeIncomingSearch() {
   const { pathname, search, hash } = window.location
   if (!search) return
   const filters = incomingSearch(search)
-  if (!filters) return
+  if (!filters) {
+    // Hash history appends location.search to hash routes, so a leftover
+    // ?__sandbox=1 corrupts every route's query string (e.g. q on /search).
+    const href = `${pathname}${search}`
+    const clean = stripGatewayParams(href)
+    if (clean === href) return
+    try {
+      window.history.replaceState(window.history.state, '', `${clean}${hash}`)
+    } catch {
+      // Opaque-origin sandbox may block replacing the frame URL.
+    }
+    return
+  }
   const rootHash = !hash || hash === '#' || hash === '#/' || hash === '#/?'
   let target = exploreHash(filters)
   if (!rootHash) {

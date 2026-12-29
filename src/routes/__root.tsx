@@ -1,4 +1,4 @@
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { HeadContent, Link, Outlet, ScriptOnce, Scripts, createRootRoute, useRouter } from '@tanstack/react-router'
 import { isFreenetShell, onShellMessage, setHash } from 'freenet-shell-bridge'
 import { Shell } from '#/components/Shell'
@@ -51,6 +51,12 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 
 function RootComponent() {
   const router = useRouter()
+  // The SPA shell is prerendered at `/`, so hash deep links would hydrate with
+  // the wrong route (stale menu active states/attrs). Render after hydration.
+  const [mounted, setMounted] = useState(false)
+  useEffect(() => {
+    setMounted(true)
+  }, [])
   useEffect(() => {
     const fix = () => {
       fixRenderedHrefs(document, router.history.createHref)
@@ -67,6 +73,7 @@ function RootComponent() {
       offShell()
     }
   }, [router])
+  if (!mounted) return null
   return (
     <PreferencesProvider>
       <AtlasProvider>
