@@ -1,6 +1,6 @@
 import { useEffect } from 'react'
 import { HeadContent, Link, Outlet, ScriptOnce, Scripts, createRootRoute, useRouter } from '@tanstack/react-router'
-import { isFreenetShell, setHash } from 'freenet-shell-bridge'
+import { isFreenetShell, onShellMessage, setHash } from 'freenet-shell-bridge'
 import { Shell } from '#/components/Shell'
 import { fixRenderedHrefs } from '#/lib/app-history'
 import { AtlasProvider, ClicksProvider, PreferencesProvider } from '#/lib/store'
@@ -57,7 +57,15 @@ function RootComponent() {
       if (isFreenetShell()) setHash(window.location.hash || '#/')
     }
     fix()
-    return router.subscribe('onResolved', fix)
+    const offRouter = router.subscribe('onResolved', fix)
+    const offShell = onShellMessage((msg) => {
+      if (msg.type !== 'hash') return
+      void router.navigate({ href: msg.hash.slice(1) || '/', replace: true })
+    })
+    return () => {
+      offRouter()
+      offShell()
+    }
   }, [router])
   return (
     <PreferencesProvider>
