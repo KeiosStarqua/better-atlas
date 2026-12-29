@@ -1,5 +1,6 @@
 import { useEffect } from 'react'
 import { HeadContent, Link, Outlet, ScriptOnce, Scripts, createRootRoute, useRouter } from '@tanstack/react-router'
+import { isFreenetShell, setHash } from 'freenet-shell-bridge'
 import { Shell } from '#/components/Shell'
 import { fixRenderedHrefs } from '#/lib/app-history'
 import { AtlasProvider, ClicksProvider, PreferencesProvider } from '#/lib/store'
@@ -51,7 +52,10 @@ function RootDocument({ children }: { children: React.ReactNode }) {
 function RootComponent() {
   const router = useRouter()
   useEffect(() => {
-    const fix = () => fixRenderedHrefs(document, router.history.createHref)
+    const fix = () => {
+      fixRenderedHrefs(document, router.history.createHref)
+      if (isFreenetShell()) setHash(window.location.hash || '#/')
+    }
     fix()
     return router.subscribe('onResolved', fix)
   }, [router])

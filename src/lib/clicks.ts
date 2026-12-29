@@ -1,3 +1,5 @@
+import { isFreenetShell, navigate } from 'freenet-shell-bridge'
+
 /**
  * Shared click counter contract helpers.
  *
@@ -86,11 +88,8 @@ export function decodeClickCounts(bytes: Uint8Array): Map<string, number> {
  */
 export function navigateSameTab(href: string): void {
   const absolute = new URL(href, window.location.href).href
-  if (window.parent !== window) {
-    window.parent.postMessage(
-      { __freenet_shell__: true, type: 'navigate', href: absolute },
-      '*',
-    )
+  if (isFreenetShell()) {
+    navigate(absolute)
     return
   }
   window.location.assign(absolute)
