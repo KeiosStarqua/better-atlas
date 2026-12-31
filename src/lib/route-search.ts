@@ -3,6 +3,7 @@ export interface HomeSearch {
   kind?: string
   tags?: string
   app?: string
+  collection?: string
   sort?: string
   view?: string
   featured?: string
@@ -21,6 +22,7 @@ export function validateHomeSearch(input: Record<string, unknown>): HomeSearch {
     kind: str(input.kind),
     tags: str(input.tags),
     app: str(input.app),
+    collection: str(input.collection),
     sort: str(input.sort),
     view: str(input.view),
     featured: str(input.featured),
@@ -50,6 +52,7 @@ export type ExploreLocation =
   | { to: '/kind/$kind'; params: { kind: string }; search: HomeSearch }
   | { to: '/app/$app'; params: { app: string }; search: HomeSearch }
   | { to: '/tag/$tag'; params: { tag: string }; search: HomeSearch }
+  | { to: '/collection/$slug'; params: { slug: string }; search: HomeSearch }
 
 function searchString(search: HomeSearch): string {
   const params = new URLSearchParams()
@@ -77,6 +80,8 @@ export function exploreHash(filters: HomeSearch): string {
       return `/app/${encodeURIComponent(loc.params.app)}${search}`
     case '/tag/$tag':
       return `/tag/${encodeURIComponent(loc.params.tag)}${search}`
+    case '/collection/$slug':
+      return `/collection/${encodeURIComponent(loc.params.slug)}${search}`
   }
 }
 
@@ -96,6 +101,7 @@ export function exploreLocation(input: HomeSearch): ExploreLocation {
   const kind = f.kind && f.kind.toLowerCase() !== 'all' ? f.kind.toLowerCase() : undefined
   const tags = splitTags(f.tags)
   const app = f.app
+  const collection = f.collection
   const featured = f.featured === '1'
   const rest = compact({
     q: f.q,
@@ -105,7 +111,7 @@ export function exploreLocation(input: HomeSearch): ExploreLocation {
     adult: f.adult,
     show: f.show,
   })
-  const facets = (kind ? 1 : 0) + (app ? 1 : 0) + tags.length + (featured ? 1 : 0)
+  const facets = (kind ? 1 : 0) + (app ? 1 : 0) + (collection ? 1 : 0) + tags.length + (featured ? 1 : 0)
   if (facets === 0) return { to: rest.q ? '/search' : '/', search: rest }
   if (facets > 1) {
     return {
@@ -114,6 +120,7 @@ export function exploreLocation(input: HomeSearch): ExploreLocation {
         ...rest,
         kind,
         app,
+        collection,
         tags: joinTags(tags),
         featured: featured ? '1' : undefined,
       }),
@@ -121,6 +128,7 @@ export function exploreLocation(input: HomeSearch): ExploreLocation {
   }
   if (kind) return { to: '/kind/$kind', params: { kind }, search: rest }
   if (app) return { to: '/app/$app', params: { app }, search: rest }
+  if (collection) return { to: '/collection/$slug', params: { slug: collection }, search: rest }
   if (featured) return { to: '/featured', search: rest }
   return { to: '/tag/$tag', params: { tag: tags[0] }, search: rest }
 }
@@ -139,5 +147,6 @@ export function parseExplorePath(pathname: string, params: URLSearchParams): Hom
   if (seg.length === 2 && seg[0] === 'kind') return { ...search, kind: seg[1] }
   if (seg.length === 2 && seg[0] === 'app') return { ...search, app: seg[1] }
   if (seg.length === 2 && seg[0] === 'tag') return { ...search, tags: seg[1] }
+  if (seg.length === 2 && seg[0] === 'collection') return { ...search, collection: seg[1] }
   return null
 }

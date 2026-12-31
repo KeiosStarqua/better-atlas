@@ -16,6 +16,7 @@ import { Route as FeaturedRouteImport } from './routes/featured'
 import { Route as SavedRouteImport } from './routes/saved'
 import { Route as SearchRouteImport } from './routes/search'
 import { Route as AppAppRouteImport } from './routes/app.$app'
+import { Route as CollectionSlugRouteImport } from './routes/collection.$slug'
 import { Route as EntryIdRouteImport } from './routes/entry.$id'
 import { Route as KindKindRouteImport } from './routes/kind.$kind'
 import { Route as TagTagRouteImport } from './routes/tag.$tag'
@@ -55,6 +56,11 @@ const AppAppRoute = AppAppRouteImport.update({
   path: '/app/$app',
   getParentRoute: () => rootRouteImport,
 } as any)
+const CollectionSlugRoute = CollectionSlugRouteImport.update({
+  id: '/collection/$slug',
+  path: '/collection/$slug',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const EntryIdRoute = EntryIdRouteImport.update({
   id: '/entry/$id',
   path: '/entry/$id',
@@ -79,6 +85,7 @@ export interface FileRoutesByFullPath {
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
   '/app/$app': typeof AppAppRoute
+  '/collection/$slug': typeof CollectionSlugRoute
   '/entry/$id': typeof EntryIdRoute
   '/kind/$kind': typeof KindKindRoute
   '/tag/$tag': typeof TagTagRoute
@@ -91,6 +98,7 @@ export interface FileRoutesByTo {
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
   '/app/$app': typeof AppAppRoute
+  '/collection/$slug': typeof CollectionSlugRoute
   '/entry/$id': typeof EntryIdRoute
   '/kind/$kind': typeof KindKindRoute
   '/tag/$tag': typeof TagTagRoute
@@ -104,6 +112,7 @@ export interface FileRoutesById {
   '/saved': typeof SavedRoute
   '/search': typeof SearchRoute
   '/app/$app': typeof AppAppRoute
+  '/collection/$slug': typeof CollectionSlugRoute
   '/entry/$id': typeof EntryIdRoute
   '/kind/$kind': typeof KindKindRoute
   '/tag/$tag': typeof TagTagRoute
@@ -118,6 +127,7 @@ export interface FileRouteTypes {
     | '/saved'
     | '/search'
     | '/app/$app'
+    | '/collection/$slug'
     | '/entry/$id'
     | '/kind/$kind'
     | '/tag/$tag'
@@ -130,6 +140,7 @@ export interface FileRouteTypes {
     | '/saved'
     | '/search'
     | '/app/$app'
+    | '/collection/$slug'
     | '/entry/$id'
     | '/kind/$kind'
     | '/tag/$tag'
@@ -142,6 +153,7 @@ export interface FileRouteTypes {
     | '/saved'
     | '/search'
     | '/app/$app'
+    | '/collection/$slug'
     | '/entry/$id'
     | '/kind/$kind'
     | '/tag/$tag'
@@ -155,6 +167,7 @@ export interface RootRouteChildren {
   SavedRoute: typeof SavedRoute
   SearchRoute: typeof SearchRoute
   AppAppRoute: typeof AppAppRoute
+  CollectionSlugRoute: typeof CollectionSlugRoute
   EntryIdRoute: typeof EntryIdRoute
   KindKindRoute: typeof KindKindRoute
   TagTagRoute: typeof TagTagRoute
@@ -211,6 +224,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAppRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/collection/$slug': {
+      id: '/collection/$slug'
+      path: '/collection/$slug'
+      fullPath: '/collection/$slug'
+      preLoaderRoute: typeof CollectionSlugRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/entry/$id': {
       id: '/entry/$id'
       path: '/entry/$id'
@@ -243,6 +263,7 @@ const rootRouteChildren: RootRouteChildren = {
   SavedRoute: SavedRoute,
   SearchRoute: SearchRoute,
   AppAppRoute: AppAppRoute,
+  CollectionSlugRoute: CollectionSlugRoute,
   EntryIdRoute: EntryIdRoute,
   KindKindRoute: KindKindRoute,
   TagTagRoute: TagTagRoute,

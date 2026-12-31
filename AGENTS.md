@@ -147,8 +147,13 @@
 
 ## Collections and iframe query params (Keios, 2026-12-27)
 
-- Curated collections live in `src/lib/collections.ts` (`COLLECTIONS`); the current collection is
-  Games (`slug: game`, tag `game`), rendered as a card on `/collections` that links to `/tag/game`.
+- Curated collections live in `src/lib/collections.ts` (`COLLECTIONS`); each has either a `tag`
+  (Games, `slug: game` -> `/tag/game`) or an explicit list of Freenet `contracts` (Apps by Keios,
+  `slug: keios-apps` -> `/collection/keios-apps`; all apps in `~/repos/mein/my-freenet`). Tag
+  collections filter by tag; contract collections match `locator.Freenet.contract_id` via
+  `collectionMatches` and use the `collection` Explore search param (`validateHomeSearch`,
+  `exploreLocation` / `parseExplorePath`, `/collection/$slug` route, chip in `ExplorePage`).
+  FreeHistory and FreePass are listed but show only once they have an Atlas index entry.
 - The Freenet gateway forwards outer `?`/`&` query params into the iframe's `location.search`.
   `consumeIncomingSearch()` in `src/router.tsx` turns them into the canonical hash route once at
   boot (`?collection=game`, `?tags=game&sort=newest`, `?tag=game`, `?q=...&kind=...`) via

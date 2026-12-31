@@ -14,6 +14,7 @@ import { EntryCardGrid, EntryCardList, FeaturedCard } from '#/components/EntryCa
 import { StatusDot } from '#/components/ui'
 import { useExploreNav } from '#/components/useExploreNav'
 import { kindLabel, passesSafeSearch } from '#/lib/atlas'
+import { collectionBySlug, collectionMatches } from '#/lib/collections'
 import { joinTags, splitTags, type HomeSearch } from '#/lib/route-search'
 import {
   SORT_OPTIONS,
@@ -40,6 +41,11 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
   const tags = useMemo(() => splitTags(search.tags), [search.tags])
   const kind = search.kind ?? 'all'
   const app = search.app ?? ''
+  const collection = collectionBySlug(search.collection)
+  const scopedEntries = useMemo(
+    () => (collection ? entries.filter((entry) => collectionMatches(collection, entry)) : entries),
+    [entries, collection],
+  )
   const featuredOnly = search.featured === '1'
   const liveOnly = search.live === '1'
   const adultOnly = search.adult === '1'
@@ -66,7 +72,7 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
 
   const filtered = useMemo(
     () =>
-      filterEntries(entries, {
+      filterEntries(scopedEntries, {
         query: q,
         kind,
         tags,
@@ -79,7 +85,7 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
         saved,
         sort,
       }),
-    [entries, q, kind, tags, app, featuredOnly, liveOnly, adultOnly, safeSearch, saved, sort],
+    [scopedEntries, q, kind, tags, app, featuredOnly, liveOnly, adultOnly, safeSearch, saved, sort],
   )
 
   const featured = useMemo(
@@ -91,7 +97,7 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
   )
 
   const hasQueryOrFilters =
-    Boolean(q.trim()) || kind !== 'all' || tags.length > 0 || Boolean(app) || featuredOnly || liveOnly || adultOnly
+    Boolean(q.trim()) || kind !== 'all' || tags.length > 0 || Boolean(app) || Boolean(collection) || featuredOnly || liveOnly || adultOnly
 
   const showFeatured = !hasQueryOrFilters && featured.length > 0
   const totalSafe = entries.filter((e) => passesSafeSearch(e, safeSearch)).length
@@ -109,7 +115,7 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
   const sortLabel =
     SORT_OPTIONS.find((o) => o.value === sort)?.label ?? 'Best match'
   const hasActiveFilters =
-    kind !== 'all' || tags.length > 0 || Boolean(app) || featuredOnly || liveOnly || adultOnly || !safeSearch
+    kind !== 'all' || tags.length > 0 || Boolean(app) || Boolean(collection) || featuredOnly || liveOnly || adultOnly || !safeSearch
   const shown = filtered.slice(0, visible)
   const loading = snapshot === null
 
@@ -287,6 +293,12 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
                   <Chip
                     label={`app: ${apps[app]?.name ?? app}`}
                     onRemove={() => update({ app: undefined })}
+                  />
+                ) : null}
+                {collection ? (
+                  <Chip
+                    label={`collection: ${collection.title}`}
+                    onRemove={() => update({ collection: undefined })}
                   />
                 ) : null}
                 {tags.map((tag) => (

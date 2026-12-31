@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import { AppWindow, ArrowUpRight, Gamepad2, Hash, Layers } from 'lucide-react'
 import { passesSafeSearch, kindLabel, type IndexEntry } from '#/lib/atlas'
-import { COLLECTIONS } from '#/lib/collections'
+import { COLLECTIONS, collectionMatches } from '#/lib/collections'
 import { tagCounts } from '#/lib/search'
 import { useAtlas, usePreferences } from '#/lib/store'
 import { KindIcon, TagPill } from '#/components/ui'
@@ -54,9 +54,7 @@ function CollectionsPage() {
     () =>
       COLLECTIONS.map((collection) => ({
         ...collection,
-        count: safeEntries.filter((entry) =>
-          entry.tags.some((tag) => tag.trim().toLowerCase() === collection.tag),
-        ).length,
+        count: safeEntries.filter((entry) => collectionMatches(collection, entry)).length,
       })),
     [safeEntries],
   )
@@ -82,30 +80,55 @@ function CollectionsPage() {
           Collections
         </h2>
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
-          {collections.map((collection) => (
-            <Link data-freenet-no-intercept
-              key={collection.slug}
-              to="/tag/$tag"
-              params={{ tag: collection.tag }}
-              className="group rounded-[3px] border border-rule bg-card p-4 no-underline transition hover:-translate-y-0.5 hover:border-ink-mid hover:bg-card-hover"
-            >
-              <div className="flex items-start justify-between">
-                <span className="grid h-9 w-9 place-items-center rounded-[3px] border border-rule bg-paper-2 text-ink-mid">
-                  <Gamepad2 className="h-4 w-4" aria-hidden />
-                </span>
-                <ArrowUpRight className="h-4 w-4 text-ink-faint transition group-hover:text-accent" aria-hidden />
-              </div>
-              <div className="mt-3 font-display text-lg font-semibold tracking-[-0.01em] text-ink">
-                {collection.title}
-              </div>
-              <div className="text-[12px] text-ink-mid">
-                {collection.count} {collection.count === 1 ? 'entry' : 'entries'} · #{collection.tag}
-              </div>
-              <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-mid">
-                {collection.description}
-              </p>
-            </Link>
-          ))}
+          {collections.map((collection) => {
+            const className =
+              'group rounded-[3px] border border-rule bg-card p-4 no-underline transition hover:-translate-y-0.5 hover:border-ink-mid hover:bg-card-hover'
+            const body = (
+              <>
+                <div className="flex items-start justify-between">
+                  <span className="grid h-9 w-9 place-items-center rounded-[3px] border border-rule bg-paper-2 text-ink-mid">
+                    {collection.tag ? (
+                      <Gamepad2 className="h-4 w-4" aria-hidden />
+                    ) : (
+                      <AppWindow className="h-4 w-4" aria-hidden />
+                    )}
+                  </span>
+                  <ArrowUpRight className="h-4 w-4 text-ink-faint transition group-hover:text-accent" aria-hidden />
+                </div>
+                <div className="mt-3 font-display text-lg font-semibold tracking-[-0.01em] text-ink">
+                  {collection.title}
+                </div>
+                <div className="text-[12px] text-ink-mid">
+                  {collection.count} {collection.count === 1 ? 'entry' : 'entries'}
+                  {collection.tag ? ` · #${collection.tag}` : ''}
+                </div>
+                <p className="mt-1.5 text-[11.5px] leading-relaxed text-ink-mid">
+                  {collection.description}
+                </p>
+              </>
+            )
+            return collection.tag ? (
+              <Link
+                data-freenet-no-intercept
+                key={collection.slug}
+                to="/tag/$tag"
+                params={{ tag: collection.tag }}
+                className={className}
+              >
+                {body}
+              </Link>
+            ) : (
+              <Link
+                data-freenet-no-intercept
+                key={collection.slug}
+                to="/collection/$slug"
+                params={{ slug: collection.slug }}
+                className={className}
+              >
+                {body}
+              </Link>
+            )
+          })}
         </div>
       </section>
 

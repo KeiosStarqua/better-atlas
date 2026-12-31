@@ -20,6 +20,11 @@ describe('exploreLocation', () => {
     })
     expect(exploreLocation({ app: 'delta' }).to).toBe('/app/$app')
     expect(exploreLocation({ tags: 'Music' })).toMatchObject({ to: '/tag/$tag', params: { tag: 'music' } })
+    expect(exploreLocation({ collection: 'keios-apps' })).toEqual({
+      to: '/collection/$slug',
+      params: { slug: 'keios-apps' },
+      search: {},
+    })
     expect(exploreLocation({ featured: '1' }).to).toBe('/featured')
     expect(exploreLocation({ kind: 'all' }).to).toBe('/')
   })
@@ -37,6 +42,7 @@ describe('exploreHash', () => {
     expect(exploreHash({ tags: 'game', sort: 'newest' })).toBe('/tag/game?sort=newest')
     expect(exploreHash({ q: 'snake', tags: 'game' })).toBe('/tag/game?q=snake')
     expect(exploreHash({ kind: 'site' })).toBe('/kind/site')
+    expect(exploreHash({ collection: 'keios-apps' })).toBe('/collection/keios-apps')
     expect(exploreHash({})).toBe('/')
   })
 })
@@ -46,6 +52,7 @@ describe('parseExplorePath', () => {
   test('round-trips facet routes', () => {
     expect(parseExplorePath('/kind/room', none)).toEqual({ kind: 'room' })
     expect(parseExplorePath('/tag/a%20b', none)).toEqual({ tags: 'a b' })
+    expect(parseExplorePath('/collection/keios-apps', none)).toEqual({ collection: 'keios-apps' })
     expect(parseExplorePath('/featured', new URLSearchParams('sort=newest'))).toEqual({
       sort: 'newest',
       featured: '1',
