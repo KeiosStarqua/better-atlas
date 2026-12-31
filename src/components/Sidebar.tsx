@@ -115,11 +115,36 @@ export function Sidebar({
               ? 'Reconnecting…'
               : 'Offline'
 
+  const onCollection = pathname === '/collections' || pathname.startsWith('/collection/')
   const navItems = [
-    { to: '/', label: 'Explore', icon: Compass, count: null as number | null, exact: true },
-    { to: '/collections', label: 'Collections', icon: Layers, count: null, exact: false },
-    { to: '/saved', label: 'Saved', icon: Bookmark, count: saved.size, exact: false },
-    { to: '/about', label: 'About', icon: Info, count: null, exact: false },
+    {
+      to: '/',
+      label: 'Explore',
+      icon: Compass,
+      count: null as number | null,
+      active: onHome && !onCollection,
+    },
+    {
+      to: '/collections',
+      label: 'Collections',
+      icon: Layers,
+      count: null as number | null,
+      active: onCollection,
+    },
+    {
+      to: '/saved',
+      label: 'Saved',
+      icon: Bookmark,
+      count: saved.size as number | null,
+      active: pathname.startsWith('/saved'),
+    },
+    {
+      to: '/about',
+      label: 'About',
+      icon: Info,
+      count: null as number | null,
+      active: pathname.startsWith('/about'),
+    },
   ]
 
   return (
@@ -163,7 +188,7 @@ export function Sidebar({
           <nav className="space-y-0.5" aria-label="Primary">
             {navItems.map((item) => {
               const Icon = item.icon
-              const active = item.exact ? onHome : pathname.startsWith(item.to)
+              const active = item.active
               return (
                 <Link data-freenet-no-intercept
                   key={item.to}
