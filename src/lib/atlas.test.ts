@@ -60,6 +60,33 @@ describe('state decoding', () => {
     expect(snap.tombstones).toBe(1)
     expect(snap.appRegistryVersion).toBe(3)
   })
+
+  test('pins Better River and unpins the retired River app', () => {
+    const raw = {
+      records: {
+        better: {
+          body: {
+            Live: entry({
+              subject_id: 'better',
+              locator: { Freenet: { contract_id: 'HY5wV8vCmrUbdsDSyyfoUA3P3eiGLi1Wwo2hVVETzQUF', path: '/' } },
+              featured: false,
+            }),
+          },
+        },
+        old: {
+          body: {
+            Live: entry({
+              subject_id: 'old',
+              locator: { Freenet: { contract_id: 'raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv', path: '/' } },
+              featured: true,
+            }),
+          },
+        },
+      },
+    }
+    const byId = Object.fromEntries(decodeAtlasState(encode(raw)).entries.map((e) => [e.subject_id, e.featured]))
+    expect(byId).toEqual({ better: true, old: false })
+  })
 })
 
 describe('safe search', () => {

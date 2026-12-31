@@ -102,13 +102,24 @@ export function parsePointerState(bytes: Uint8Array): Uint8Array | null {
   return bytes.slice(4, 36)
 }
 
+// Local curation override: the shared Atlas index still features the retired
+// River app; Better Atlas pins Better River instead.
+const PINNED_CONTRACT_IDS = new Set(['HY5wV8vCmrUbdsDSyyfoUA3P3eiGLi1Wwo2hVVETzQUF'])
+const UNPINNED_CONTRACT_IDS = new Set(['raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv'])
+
 export function decodeAtlasState(bytes: Uint8Array): AtlasSnapshot {
   const raw = decode(bytes) as RawState
   const entries: Array<IndexEntry> = []
   let tombstones = 0
   for (const rec of Object.values(raw.records ?? {})) {
     if (rec.body && 'Live' in rec.body) {
-      entries.push(rec.body.Live)
+      const entry = rec.body.Live
+      if ('Freenet' in entry.locator) {
+        const id = entry.locator.Freenet.contract_id
+        if (PINNED_CONTRACT_IDS.has(id)) entry.featured = true
+        else if (UNPINNED_CONTRACT_IDS.has(id)) entry.featured = false
+      }
+      entries.push(entry)
     } else {
       tombstones++
     }

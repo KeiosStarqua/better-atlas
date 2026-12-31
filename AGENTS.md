@@ -161,6 +161,13 @@
   removes the query from the iframe URL so filters do not stick on later navigation. Unknown
   params are ignored; an existing non-root hash route is merged for Explore routes.
 
+## Pinned entries (Keios, 2026-12-31)
+
+- Better Atlas pins Better River and unpins the retired River app locally in `decodeAtlasState`
+  (`src/lib/atlas.ts`, `PINNED_CONTRACT_IDS` / `UNPINNED_CONTRACT_IDS`), because the shared Atlas
+  index still marks the old River contract `raAqMhMG7KUpXBU2SxgCQ3Vh4PYjttxdSWd9ftV7RLv` as
+  `featured` and the Atlas curator key is not on this machine.
+
 ## Entry warnings (Keios, 2026-12-28)
 
 - `entryWarning(entry)` in `src/lib/atlas.ts` returns a `PublisherNotice` for a specific listing;
