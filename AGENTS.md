@@ -77,6 +77,11 @@
   `authToken` params are stripped while other query params stay (`stripGatewayParams` in
   `src/lib/atlas.ts`, also applied by `resolveLocator`/`contractWebHref`). `parseCustomBookmark`
   decodes stored ids for the "Saved links" cards (no previews, no Atlas search/safe-search filtering).
+- Freenet saved-link cards fetch the page title at display time via `fetchPreviewTitle` in
+  `src/lib/link-preview.ts` (same approach as better-river's link preview): raw HTML through the
+  same-origin `?__sandbox=1` gateway route, head prefix only (128 KB), parsed as text without
+  executing scripts, in-memory cache (10 min success / 30 s failure). Falls back to the contract id
+  if the fetch fails; external links keep the hostname. Dev uses `VITE_NODE` as gateway origin.
 
 ## Saved bookmarks contract (Keios, 2026-12-27)
 

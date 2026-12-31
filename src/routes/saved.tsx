@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from 'react'
+import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { Link, createFileRoute } from '@tanstack/react-router'
 import {
   ArrowUpRight,
@@ -16,7 +16,9 @@ import { passesSafeSearch } from '#/lib/atlas'
 import {
   customBookmarkFromInput,
   parseCustomBookmark,
+  type CustomBookmark,
 } from '#/lib/custom-bookmarks'
+import { fetchPreviewTitle } from '#/lib/link-preview'
 import { useAtlas, usePreferences } from '#/lib/store'
 
 export const Route = createFileRoute('/saved')({
@@ -339,56 +341,11 @@ function SavedPage() {
               </h2>
               <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
                 {customBookmarks.map((bookmark) => (
-                  <article
+                  <CustomBookmarkCard
                     key={bookmark.id}
-                    className="flex flex-col justify-between gap-3 overflow-hidden rounded-[3px] border border-rule bg-card p-4 transition hover:border-ink-mid hover:bg-card-hover"
-                  >
-                    <div className="min-w-0">
-                      <span className="mb-1.5 inline-flex items-center gap-1 rounded-[4px] border border-rule bg-paper-2 px-1.5 py-0.5 font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-mid">
-                        {bookmark.kind === 'freenet' ? (
-                          <Globe className="h-3 w-3" aria-hidden />
-                        ) : (
-                          <ExternalLink className="h-3 w-3" aria-hidden />
-                        )}
-                        {bookmark.kind === 'freenet' ? 'Freenet link' : 'Web link'}
-                      </span>
-                      <h3
-                        className="truncate font-display text-[15px] font-semibold text-ink"
-                        title={bookmark.title}
-                      >
-                        {bookmark.title}
-                      </h3>
-                      <p
-                        className="mt-1 line-clamp-2 break-all text-[12px] text-ink-mid"
-                        title={bookmark.href}
-                      >
-                        {bookmark.detail}
-                      </p>
-                    </div>
-                    <div className="flex items-center justify-between gap-2 border-t border-rule-soft pt-2.5">
-                      <a
-                        href={bookmark.href}
-                        target={bookmark.kind === 'external' ? '_blank' : '_self'}
-                        rel={
-                          bookmark.kind === 'external'
-                            ? 'noopener noreferrer'
-                            : undefined
-                        }
-                        className="inline-flex items-center gap-1 rounded-[5px] border border-rule bg-card px-2.5 py-1 text-xs font-medium text-ink no-underline transition hover:border-ink-mid hover:bg-paper-2"
-                      >
-                        Open
-                        <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
-                      </a>
-                      <button
-                        type="button"
-                        onClick={() => toggleSaved(bookmark.id)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-rule bg-paper-2 px-2 py-1 text-[11px] text-ink-mid transition hover:border-danger hover:text-danger"
-                        aria-label={`Remove ${bookmark.title} from saved`}
-                      >
-                        <Trash2 className="h-3 w-3" aria-hidden /> Remove
-                      </button>
-                    </div>
-                  </article>
+                    bookmark={bookmark}
+                    onRemove={() => toggleSaved(bookmark.id)}
+                  />
                 ))}
               </div>
             </div>
@@ -413,5 +370,74 @@ function SavedPage() {
         </div>
       )}
     </div>
+  )
+}
+
+function CustomBookmarkCard({
+  bookmark,
+  onRemove,
+}: {
+  bookmark: CustomBookmark
+  onRemove: () => void
+}) {
+  const [previewTitle, setPreviewTitle] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (bookmark.kind !== 'freenet') return
+    let cancelled = false
+    void fetchPreviewTitle(bookmark.href).then((title) => {
+      if (!cancelled && title) setPreviewTitle(title)
+    })
+    return () => {
+      cancelled = true
+    }
+  }, [bookmark.kind, bookmark.href])
+
+  const title = previewTitle ?? bookmark.title
+
+  return (
+    <article className="flex flex-col justify-between gap-3 overflow-hidden rounded-[3px] border border-rule bg-card p-4 transition hover:border-ink-mid hover:bg-card-hover">
+      <div className="min-w-0">
+        <span className="mb-1.5 inline-flex items-center gap-1 rounded-[4px] border border-rule bg-paper-2 px-1.5 py-0.5 font-display text-[10px] font-semibold uppercase tracking-[0.14em] text-ink-mid">
+          {bookmark.kind === 'freenet' ? (
+            <Globe className="h-3 w-3" aria-hidden />
+          ) : (
+            <ExternalLink className="h-3 w-3" aria-hidden />
+          )}
+          {bookmark.kind === 'freenet' ? 'Freenet link' : 'Web link'}
+        </span>
+        <h3
+          className="truncate font-display text-[15px] font-semibold text-ink"
+          title={title}
+        >
+          {title}
+        </h3>
+        <p
+          className="mt-1 line-clamp-2 break-all text-[12px] text-ink-mid"
+          title={bookmark.href}
+        >
+          {bookmark.detail}
+        </p>
+      </div>
+      <div className="flex items-center justify-between gap-2 border-t border-rule-soft pt-2.5">
+        <a
+          href={bookmark.href}
+          target={bookmark.kind === 'external' ? '_blank' : '_self'}
+          rel={bookmark.kind === 'external' ? 'noopener noreferrer' : undefined}
+          className="inline-flex items-center gap-1 rounded-[5px] border border-rule bg-card px-2.5 py-1 text-xs font-medium text-ink no-underline transition hover:border-ink-mid hover:bg-paper-2"
+        >
+          Open
+          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden />
+        </a>
+        <button
+          type="button"
+          onClick={onRemove}
+          className="inline-flex cursor-pointer items-center gap-1 rounded-[4px] border border-rule bg-paper-2 px-2 py-1 text-[11px] text-ink-mid transition hover:border-danger hover:text-danger"
+          aria-label={`Remove ${title} from saved`}
+        >
+          <Trash2 className="h-3 w-3" aria-hidden /> Remove
+        </button>
+      </div>
+    </article>
   )
 }
