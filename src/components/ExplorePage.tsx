@@ -1,4 +1,5 @@
 import { useMemo, useRef } from 'react'
+import type { ReactNode } from 'react'
 import {
   ArrowRight,
   Filter,
@@ -6,7 +7,6 @@ import {
   List,
   RefreshCw,
   SearchX,
-  Sparkles,
   SlidersHorizontal,
   X,
 } from 'lucide-react'
@@ -114,84 +114,82 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
 
   const sortLabel =
     SORT_OPTIONS.find((o) => o.value === sort)?.label ?? 'Best match'
+  const pageTitle = collection
+    ? collection.title
+    : app
+      ? (apps[app]?.name ?? app)
+      : kind !== 'all'
+        ? kindLabel(kind).replace(/^./, (c) => c.toUpperCase())
+        : tags.length > 0
+          ? tags.map((t) => `#${t}`).join(' ')
+          : featuredOnly
+            ? 'Featured'
+            : liveOnly
+              ? 'Verified live'
+              : q.trim()
+                ? `Search “${q.trim()}”`
+                : 'Browse the index'
   const hasActiveFilters =
     kind !== 'all' || tags.length > 0 || Boolean(app) || Boolean(collection) || featuredOnly || liveOnly || adultOnly || !safeSearch
   const shown = filtered.slice(0, visible)
   const loading = snapshot === null
+  const showHero = !hasQueryOrFilters
 
   return (
     <div>
-      <section className="mb-7">
-        <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-          <div>
-            <div className="mb-1.5 flex items-center gap-2 font-display text-[10px] font-semibold uppercase tracking-[0.18em] text-ink-faint">
-              <Sparkles className="h-3.5 w-3.5 text-accent" aria-hidden />
-              Freenet discovery, live from the Atlas index
-            </div>
-            <h1 className="m-0 font-display text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[42px]">
-              Discover. <span className="font-medium text-accent">Today.</span>
-            </h1>
-            <p className="mt-2 max-w-2xl text-[14.5px] leading-relaxed text-ink-mid">
-              Search and explore apps, sites, River rooms and more published on Freenet. Safe search
-              on by default, no account, no tracking — your node, your view.
+      {showHero ? (
+        <section className="mb-8">
+          <h1 className="m-0 font-display text-[34px] font-semibold leading-[1.05] tracking-[-0.03em] text-ink sm:text-[44px]">
+            Discover. <span className="text-accent">Today.</span>
+          </h1>
+          <p className="mt-2.5 max-w-xl text-[14.5px] leading-relaxed text-ink-mid">
+            Search and explore apps, sites, River rooms and more published on Freenet. Safe search
+            on by default, no account, no tracking — your node, your view.
+          </p>
+          {!loading ? (
+            <p className="mt-3 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[12px] text-ink-faint tabular-nums">
+              <span>
+                <strong className="font-semibold text-ink-mid">{totalSafe}</strong> entries
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                <strong className="font-semibold text-good">{liveVerified}</strong> live
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                <strong className="font-semibold text-ink-mid">{Object.keys(apps).length}</strong> apps
+              </span>
+              <span aria-hidden>·</span>
+              <span>
+                <strong className="font-semibold text-ink-mid">{tombstoneCount}</strong> retired
+              </span>
             </p>
-          </div>
-          <div className="flex shrink-0 flex-wrap gap-2">
-            <StatChip label="Entries" value={loading ? '…' : String(totalSafe)} />
-            <StatChip label="Live" value={loading ? '…' : String(liveVerified)} tone="good" />
-            <StatChip label="Apps" value={loading ? '…' : String(Object.keys(apps).length)} />
-            <StatChip label="Retired" value={loading ? '…' : String(tombstoneCount)} />
-          </div>
-        </div>
+          ) : null}
+        </section>
+      ) : null}
 
-        {!loading && entries.length > 0 ? (
-          <div className="mt-4 flex flex-wrap items-center gap-2 text-[12px] text-ink-mid">
-            <span className="font-mono text-[10px] uppercase tracking-[0.12em] text-ink-faint">
-              Quick filters
-            </span>
-            <button
-              type="button"
-              onClick={() => update({ kind: undefined })}
-              className={`cursor-pointer rounded-[4px] border px-2 py-0.5 text-[12px] transition ${
-                kind === 'all'
-                  ? 'border-accent bg-accent-soft text-accent-deep'
-                  : 'border-rule text-ink-mid hover:border-ink-mid hover:text-ink'
-              }`}
+      {showHero && !loading && entries.length > 0 ? (
+        <section className="mb-8 flex flex-wrap items-center gap-1.5" aria-label="Quick filters">
+          <FilterChip active={kind === 'all'} onClick={() => update({ kind: undefined })}>
+            All
+          </FilterChip>
+          {kinds.map(([k, count]) => (
+            <FilterChip
+              key={k}
+              active={kind.toLowerCase() === k.toLowerCase()}
+              onClick={() => update({ kind: kind.toLowerCase() === k.toLowerCase() ? undefined : k })}
             >
-              All
-            </button>
-            {kinds.map(([k, count]) => (
-              <button
-                key={k}
-                type="button"
-                onClick={() => update({ kind: kind.toLowerCase() === k.toLowerCase() ? undefined : k })}
-                className={`cursor-pointer rounded-[4px] border px-2 py-0.5 text-[12px] transition ${
-                  kind.toLowerCase() === k.toLowerCase()
-                    ? 'border-accent bg-accent-soft text-accent-deep'
-                    : 'border-rule text-ink-mid hover:border-ink-mid hover:text-ink'
-                }`}
-              >
-                {kindLabel(k)} <span className="font-mono text-[10px] opacity-60">{count}</span>
-              </button>
-            ))}
-            <span className="mx-1 hidden h-3 w-px bg-rule sm:block" />
-            {popularTags.slice(0, 5).map(({ tag }) => (
-              <button
-                key={tag}
-                type="button"
-                onClick={() => toggleTag(tag)}
-                className={`cursor-pointer rounded-[4px] border px-2 py-0.5 text-[12px] transition ${
-                  tags.includes(tag)
-                    ? 'border-accent bg-accent-soft text-accent-deep'
-                    : 'border-rule text-ink-mid hover:border-ink-mid hover:text-ink'
-                }`}
-              >
-                #{tag}
-              </button>
-            ))}
-          </div>
-        ) : null}
-      </section>
+              {kindLabel(k)} <span className="font-mono text-[10.5px] opacity-65">{count}</span>
+            </FilterChip>
+          ))}
+          <span className="mx-1.5 hidden h-4 w-px bg-rule sm:block" aria-hidden />
+          {popularTags.slice(0, 5).map(({ tag }) => (
+            <FilterChip key={tag} active={tags.includes(tag)} onClick={() => toggleTag(tag)}>
+              #{tag}
+            </FilterChip>
+          ))}
+        </section>
+      ) : null}
 
       {loading ? (
         <LoadingState status={status} detail={statusDetail} onRetry={refresh} refreshing={refreshing} />
@@ -224,7 +222,7 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-rule pb-3">
               <div className="min-w-0">
                 <h2 className="m-0 font-display text-2xl font-semibold tracking-[-0.02em] text-ink">
-                  {hasQueryOrFilters ? 'Results' : 'Browse the index'}
+                  {pageTitle}
                 </h2>
                 <p className="mt-0.5 text-[12.5px] text-ink-mid">
                   {filtered.length === 0
@@ -379,24 +377,28 @@ export function ExplorePage({ search }: { search: HomeSearch }) {
   )
 }
 
-function StatChip({
-  label,
-  value,
-  tone,
+function FilterChip({
+  active,
+  onClick,
+  children,
 }: {
-  label: string
-  value: string
-  tone?: 'good'
+  active: boolean
+  onClick: () => void
+  children: ReactNode
 }) {
   return (
-    <div className="flex min-w-[76px] flex-col rounded-[3px] border border-rule bg-card px-3 py-1.5">
-      <span className={`font-display text-lg font-semibold leading-tight tabular-nums ${tone === 'good' ? 'text-good' : 'text-ink'}`}>
-        {value}
-      </span>
-      <span className="font-display text-[9.5px] font-semibold uppercase tracking-[0.14em] text-ink-faint">
-        {label}
-      </span>
-    </div>
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex h-7 cursor-pointer items-center gap-1.5 rounded-[4px] border px-2.5 text-[12.5px] transition-colors ${
+        active
+          ? 'border-accent bg-accent-soft font-medium text-accent-deep'
+          : 'border-rule bg-card/70 text-ink-mid hover:border-ink-mid hover:text-ink'
+      }`}
+    >
+      {children}
+    </button>
   )
 }
 
