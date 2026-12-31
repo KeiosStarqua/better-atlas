@@ -171,6 +171,12 @@
   a plain relative link (`FREEHOP_HREF`) to the FreeHop website contract
   `A3DVuAFRn9jmG9rR6JEDQjM7TwQMHt2btZXmbHXNbrp1`. If FreeHop is republished under a new key, update that constant.
 
+## Feedback room (2026-12-31)
+
+- Better Atlas feedback room (Better River contract `HY5wV8vCmrUbdsDSyyfoUA3P3eiGLi1Wwo2hVVETzQUF`, room `9LCoXgEBcSn1JjueUaX3J2gLKeiViCKgdW63k9MePwGH`):
+  `/v1/contract/web/HY5wV8vCmrUbdsDSyyfoUA3P3eiGLi1Wwo2hVVETzQUF/#/room/9LCoXgEBcSn1JjueUaX3J2gLKeiViCKgdW63k9MePwGH`
+  Pinned in `src/lib/links.ts` (with `FREEHOP_HREF`) and linked from the sidebar button and the About page "Credits & links".
+
 ## Preview recapture after gateway/node changes (2026-12-28)
 
 - The previews worker only recaptures an entry when its fingerprint

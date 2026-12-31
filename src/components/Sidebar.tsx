@@ -9,6 +9,7 @@ import {
   Compass,
   Info,
   Layers,
+  MessageSquare,
   MousePointerClick,
   RefreshCw,
   Shield,
@@ -18,6 +19,7 @@ import {
   X,
 } from 'lucide-react'
 import { passesSafeSearch } from '#/lib/atlas'
+import { FEEDBACK_ROOM_HREF, FREEHOP_HREF } from '#/lib/links'
 import { relativeTime } from '#/lib/format'
 import type { HomeSearch } from '#/lib/route-search'
 import { splitTags, joinTags, parseExplorePath } from '#/lib/route-search'
@@ -26,8 +28,6 @@ import { useAtlas, usePreferences } from '#/lib/store'
 import { useUrlSearchParams } from './SearchBox'
 import { useExploreNav } from './useExploreNav'
 import { KindIcon, StatusDot, TagPill } from './ui'
-// FreeHop: a separate Freenet website that sends users to a random site.
-const FREEHOP_HREF = '/v1/contract/web/A3DVuAFRn9jmG9rR6JEDQjM7TwQMHt2btZXmbHXNbrp1/'
 
 export function Sidebar({
   mobileOpen,
@@ -197,6 +197,20 @@ export function Sidebar({
             <span className="min-w-0 flex-1 leading-tight">
               <span className="block text-[13px] font-semibold">FreeHop</span>
               <span className="block text-[11px] text-ink-mid">Take me to a random site</span>
+            </span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-mid" aria-hidden />
+          </a>
+
+          <a
+            href={FEEDBACK_ROOM_HREF}
+            onClick={onClose}
+            title="Better Atlas feedback room on Better River"
+            className="mt-2 flex items-center gap-2.5 rounded-[3px] border border-rule bg-card px-2.5 py-2 text-ink no-underline transition hover:border-ink-mid"
+          >
+            <MessageSquare className="h-4 w-4 shrink-0 text-ink-mid" aria-hidden />
+            <span className="min-w-0 flex-1 leading-tight">
+              <span className="block text-[13px] font-semibold">Feedback room</span>
+              <span className="block text-[11px] text-ink-mid">Chat with us in Better River</span>
             </span>
             <ArrowUpRight className="h-3.5 w-3.5 shrink-0 text-ink-mid" aria-hidden />
           </a>

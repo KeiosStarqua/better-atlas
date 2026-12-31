@@ -19,6 +19,7 @@ import {
   ATLAS_ROOT_VK,
 } from '#/lib/atlas'
 import { CLICK_CONTRACT_ID } from '#/lib/clicks'
+import { FEEDBACK_ROOM_HREF } from '#/lib/links'
 import { formatBytes, formatDateTime, relativeTime } from '#/lib/format'
 import { SORT_OPTIONS } from '#/lib/search'
 import { useAtlas } from '#/lib/store'
@@ -285,6 +286,12 @@ function AboutPage() {
               >
                 Collections
               </Link>
+              <a
+                href={FEEDBACK_ROOM_HREF}
+                className="inline-flex items-center gap-1 rounded-[3px] border border-rule bg-paper-2 px-2 py-1 text-ink-mid no-underline hover:border-ink-mid hover:text-ink"
+              >
+                Feedback room <ExternalLink className="h-3 w-3" aria-hidden />
+              </a>
             </div>
           </section>
         </aside>
